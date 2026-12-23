@@ -135,7 +135,7 @@ try {
   await click(phone,'Delete entry');
   await seen(phone,'1,126');
   await click(phone,'Previous day');
-  await phone.locator('.remaining strong').filter({hasText:'2,100'}).waitFor();
+  await phone.locator('.remaining strong').filter({hasText:'2,000'}).waitFor();
   await phone.locator('.entry').waitFor({state:'detached'});
   await click(phone,'Today');
   await seen(phone,'1,126');

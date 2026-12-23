@@ -12,7 +12,7 @@ const dataDir = dirname(databasePath);
 function check(db) {
   const version = db.prepare('PRAGMA user_version').get().user_version;
   if (db.prepare('PRAGMA integrity_check').get().integrity_check !== 'ok'
-    || ![1,2,3,4].includes(version) || !owner(db))
+    || ![1,2,3,4,5].includes(version) || !owner(db))
     throw new Error('Not a complete supported DoDiet database.');
   if (version >= 2) {
     db.prepare('SELECT micros,measure,barcode,source,gtin FROM foods LIMIT 1').get();
@@ -26,6 +26,13 @@ function check(db) {
     if (!db.prepare('SELECT settings,revision FROM profile WHERE id=1').get()) throw new Error('Profile record missing.');
   }
   if (version >= 4) db.prepare('SELECT ratios FROM targets').get();
+  if (version >= 5) {
+    db.prepare('SELECT day,details,revision FROM journal LIMIT 1').get();
+    db.prepare('SELECT entry,time FROM entry_times LIMIT 1').get();
+    db.prepare('SELECT foodId FROM favorites LIMIT 1').get();
+    db.prepare('SELECT day,settings,revision FROM target_log LIMIT 1').get();
+    if (!db.prepare('SELECT settings,revision FROM dashboard WHERE id=1').get()) throw new Error('Dashboard missing.');
+  }
   for (const table of ['foods','entries','targets']) db.prepare('SELECT * FROM ' + table + ' LIMIT 1').get();
 }
 function validate(path) {

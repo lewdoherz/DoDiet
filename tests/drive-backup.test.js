@@ -109,6 +109,10 @@ test('live WAL to encrypted remote, isolated monthly restore and cleanup',
     items:[{foodId:recipe.id,foodRevision:recipe.revision,amount:47,unit:0}]});
   run('repeats/1/decide',{day:'2025-01-01',action:'log',revision:1});
   run('copy',{from:'2025-01-01',day:'2025-01-02',meal:'Dinner',sourceMeal:'Lunch',items:[{entryId:1,entryRevision:1}]});
+  run('journal',{day:'2025-01-01',revision:0,details:{weight:68,complete:true,water:500,note:'synthetic'}},'PUT');
+  run('favorites',{id:'c1',favorite:true},'PUT');
+  run('dashboard',{panels:['goal'],charts:[{keys:['kcal','weight'],window:7,name:'Test',style:'line',pin:true}],completeOnly:true,revision:0},'PUT');
+  run('entries',{day:'2025-01-02',foodId:'c1',foodRevision:1,amount:2,unit:1,meal:'Lunch',time:'12:34'});
   const prior=process.env.DODIET_DATA;
   try { process.env.DODIET_DATA=live;seal(cfg); }
   finally { if(prior===undefined) delete process.env.DODIET_DATA;else process.env.DODIET_DATA=prior; }
@@ -129,11 +133,11 @@ test('live WAL to encrypted remote, isolated monthly restore and cleanup',
   assert.ok(await verify(owner(copy),password));
   assert.deepEqual(copy.prepare('SELECT barcode,gtin,micros FROM foods').get(),db.prepare('SELECT barcode,gtin,micros FROM foods').get());
   assert.equal(copy.prepare('SELECT micros FROM targets').get().micros,'{"calcium":900}');
-  for(const table of ['entries','targets','profile','recipes','repeats','decisions','copies'])
+  for(const table of ['entries','targets','profile','recipes','repeats','decisions','copies','journal','dashboard','target_log','entry_times','favorites'])
     assert.deepEqual(copy.prepare('SELECT * FROM '+table).all(),db.prepare('SELECT * FROM '+table).all());
   copy.close();
   stored.data[stored.data.length-1]^=1;
   assert.throws(()=>recover(cfg,{},remote),/decrypt/);
   assert.ok(!readdirSync(cfg.state).some(x=>x.startsWith('.dodiet-')));
-  assert.equal(db.prepare('SELECT count(*) AS n FROM entries').get().n,2);
+  assert.equal(db.prepare('SELECT count(*) AS n FROM entries').get().n,3);
 });

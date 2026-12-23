@@ -5,10 +5,12 @@ import { pathToFileURL } from 'node:url';
 import { Problem, openDatabase, owner, setPassword, verify } from './lib/db.js';
 import { diary } from './lib/diary.js';
 import { productLookup } from './lib/products.js';
+import { exportDiary } from './lib/journal.js';
 
 const types = { html:'text/html', js:'text/javascript', css:'text/css', svg:'image/svg+xml', woff2:'font/woff2', txt:'text/plain', png:'image/png', webmanifest:'application/manifest+json' };
 const assets = new Map(['index.html','style.css','app.js','shared.js','icons.svg','mark.svg','dm-sans.woff2','dm-sans-license.txt','lucide-license.txt',
-  'manifest.webmanifest','sw.js','icon-192.png','icon-512.png','scanner.js','zxing.js','zxing-license.txt','planner.js','profile.js']
+  'manifest.webmanifest','sw.js','icon-192.png','icon-512.png','scanner.js','zxing.js','zxing-license.txt','planner.js','profile.js',
+  'metrics.js','tracker.js','insights.js','insights.css']
   .map(name => ['/' + name, { type: types[name.split('.').pop()], bytes: readFileSync(new URL('public/' + name, import.meta.url)) }]));
 
 async function body(req, limit = 8192) {
@@ -103,6 +105,11 @@ export function createApp(db, { origin, production = false, products = productLo
         const result = await products(data);
         if (!sessions.has(token) || sessions.get(token) <= Date.now()) throw new Problem(401, 'Session expired.');
         return json(result);
+      }
+      if(method==='GET' && path==='/api/export') {
+        const {name,mime,content}=exportDiary(db,url.searchParams);
+        res.writeHead(200,{'Content-Type':mime+'; charset=utf-8','Content-Disposition':'attachment; filename="'+name+'"'});
+        return res.end(content);
       }
       json(diary(db, method, url, data));
     } catch (error) {

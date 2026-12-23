@@ -1,0 +1,126 @@
+:root{--violet:#6756ba;--plot:#117c64;--warning:#925010;--ink2:#53675f}
+.day-tools,.add-water,.step-rate,.periods,.view-switch,.export-options{display:flex;align-items:center}
+.day-tools{padding:5px;gap:4px}
+.day-note{justify-content:flex-start;padding:10px 14px;font-size:14px;white-space:pre-wrap;text-align:left;overflow-wrap:anywhere;color:var(--ink2);font-weight:500;max-height:92px;overflow-y:auto;display:block}
+.day-tools button{flex:1;min-height:46px;font-size:14px;gap:6px}
+.day-tools button:first-child .icon{color:#327bc5}
+.day-tools button:hover,.periods button:hover,.view-switch button:hover,.small-btn:hover{background:var(--soft)}
+.day-tools button[aria-pressed=true],.periods [aria-pressed=true]{background:var(--mint);color:var(--deep)}
+.track-form select{width:auto;margin:0}
+.track-form textarea{display:block;margin-top:10px;padding:14px;border-radius:12px;border:1px solid var(--border);width:100%;font:inherit;font-size:16px;color:inherit;background:var(--soft);resize:vertical}
+.add-water,.export-options{gap:8px;flex-wrap:wrap}
+.add-water button{flex:1;padding-inline:6px}
+.export-options{margin:18px auto}
+.tabs.food-tabs{display:flex;flex-wrap:wrap;gap:3px}
+.food-result [data-fav]{width:42px;flex:none;justify-content:center}
+[data-fav][aria-pressed=true] .icon{fill:#ffc94b;color:#a87212}
+.target-actions{flex-wrap:wrap}
+.target-actions button{min-width:118px}
+.target-history summary,.daily-values summary{list-style-position:inside;cursor:pointer;padding-block:8px;color:var(--deep);font-weight:650}
+.target-history button,.target-history small{display:block;margin-block:10px}
+.rate-editor,.rate-review{display:grid;gap:10px}
+.step-rate{justify-content:space-between;gap:12px}
+.step-rate button{width:48px;height:48px;background:var(--mint);color:var(--deep);font-size:24px;flex:none}
+.step-rate input{text-align:center;font-size:22px;margin:0;font-weight:650}
+.large-gap{background:color-mix(in srgb,var(--warning) 9%,transparent);padding:12px;border-radius:12px;color:var(--warning)}
+.view-switch{border-bottom:1px solid var(--border);margin-bottom:18px;gap:14px}
+.view-switch button{padding:12px 18px;border-radius:0;border-bottom:3px solid transparent;color:var(--ink2)}
+.view-switch [aria-pressed=true]{color:var(--deep);border-color:var(--brand)}
+.report-tools{display:grid;grid-template-columns:1fr auto;padding:14px 20px 6px;gap:6px 16px;margin-bottom:18px;align-items:center}
+.report-tools>.row:last-child{grid-column:1/-1;border-top:1px solid var(--border);margin-top:3px;padding-top:3px}
+.periods{justify-content:flex-start;gap:3px}
+.periods button,.report-calendar button,.small-btn{font-size:14px;padding:8px 12px;min-height:40px}
+.report-calendar{gap:0}
+.report-calendar button,.small-btn{padding-inline:9px}
+.insight-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:18px;align-items:start}
+.insight{padding:20px 23px;min-width:0;overflow-wrap:anywhere}
+.insight h2{font-size:19px}
+.insight p,.insight>small{display:block;color:var(--ink2);font-size:14px;margin:8px 0}
+.insight small{display:block;font-size:13px;line-height:1.5}
+.insight .mean,.weight-tile strong{font-size:27px;letter-spacing:-1px}
+.insight .mean{display:block;margin-top:8px}
+.insight.goal progress,.report-item progress,.macro-link progress{display:block;width:100%;height:7px;margin:10px 0;border-radius:10px}
+.weight-tile{margin-top:22px}
+.insight.goal .outline{margin-top:14px}
+.goal{background:linear-gradient(125deg,var(--mint),transparent 90%),var(--card,#fff)}
+.goal a{color:var(--deep)}
+.series-key{display:flex;gap:6px 14px;flex-wrap:wrap;margin:14px 0 6px;font-size:13px;font-weight:640}
+.series-key span:before{content:'';display:inline-block;width:9px;height:9px;border-radius:4px;background:currentColor;margin-right:7px}
+.series-key .refline:before{background:none;border-bottom:2px dashed var(--ink2);width:16px;border-radius:0;height:0;margin-bottom:4px}
+.jade{color:var(--plot)}
+.indigo{color:var(--violet)}
+.insight .plot .chart{width:100%;height:auto;background:none;border:none;overflow:visible;touch-action:pan-y;cursor:crosshair;fill:currentColor}
+.plot .chart text{fill:currentColor;font-size:11px;font-weight:590;font-variant-numeric:tabular-nums}
+.plot .grid{stroke:var(--border);stroke-width:1;fill:none}
+.plot .trace,.plot .guide,.plot .goal-path{fill:none;stroke:currentColor;stroke-linejoin:round;stroke-width:2.25}
+.plot .guide{stroke:var(--muted);stroke-width:1;stroke-dasharray:2 3}
+.plot .goal-path{stroke:var(--ink2);stroke-width:1.6;stroke-dasharray:5 4}
+.plot circle,.plot rect{fill:currentColor}
+.plot .chart .partial{opacity:.46}
+.readout{display:flex;flex-wrap:wrap;justify-content:center;align-items:center;gap:4px 12px;min-height:42px;background:var(--soft);border-radius:10px;font-size:14px;padding:4px 8px}
+.readout button{min-height:34px;gap:3px}
+.empty-plot,.blank-chart{display:grid;justify-items:center;align-content:center;text-align:center;padding:24px}
+.empty-plot{min-height:155px;background:var(--soft);border-radius:12px;gap:12px;color:var(--ink2);margin-top:16px}
+.blank-chart{border-style:dashed;min-height:208px}
+.blank-chart .outline{margin-top:14px}
+.body-row,.macro-link,.report-item{width:100%;padding:12px 0;border-top:1px solid var(--border);border-radius:0;text-align:left;min-height:54px}
+.report-item{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:1px 8px}
+.report-item>span:nth-child(2),.body-row>span:last-child{text-align:right}
+.report-item>small,.report-item progress{grid-column:1/-1}
+.macro-link{display:block}
+.chart-title{margin:18px auto}
+.explorer{margin:18px auto 0;max-width:770px;scroll-margin:12px}
+.explorer .fields{margin:10px 0 18px}
+.explorer .plot svg{max-width:510px;margin-inline:auto}
+.daily-values{margin-top:14px}
+.daily-values button>span{text-align:right}
+.card-stack{display:grid;gap:18px}
+.layout-form label{overflow-wrap:anywhere}
+@media(max-width:980px){
+  .report-tools{grid-template-columns:minmax(0,1fr)}
+  .periods{justify-content:space-between}
+  .report-calendar{max-width:490px;width:100%;margin:auto}
+}
+@media(max-width:760px){
+  .day-tools button{flex-direction:column;gap:3px;font-size:12px;padding-block:4px}
+  .day-tools button .icon{width:19px;height:19px}
+  .tabs.food-tabs{display:grid;grid-template-columns:repeat(3,1fr);margin:10px 0}
+  .food-tabs button{padding-inline:4px;min-height:40px}
+  .food-result [data-edit]{margin-left:0}
+  input,select{min-width:0}
+  .heading:has([data-export]) .outline{font-size:13px;min-height:40px;padding-inline:10px;gap:5px}
+  .view-switch{justify-content:space-between;gap:0;margin-bottom:12px}
+  .view-switch button{flex:1;padding-inline:4px;font-size:14px}
+  .report-tools{padding:8px 10px 6px;gap:0;margin-bottom:12px}
+  .report-tools small{font-size:12px;max-width:50%}
+  .report-tools label{font-size:12px;gap:6px}
+  .periods button{font-size:13px;min-height:41px;padding:6px 5px}
+  .report-calendar button{font-size:14px;padding-inline:6px;gap:6px}
+  .report-calendar button:not([data-range]){width:37px}
+  .insight-grid{grid-template-columns:minmax(0,1fr);gap:12px}
+  .insight{padding:15px}
+  .insight .mean{font-size:24px;margin-top:2px}
+  .insight h2{font-size:17px}
+  .insight p{font-size:13px}
+  .series-key{font-size:12px;gap:3px 10px}
+  .readout{font-size:13px;gap:3px 8px}
+  .readout small{font-size:12px}
+  .target-actions{display:grid;grid-template-columns:1fr 1fr}
+  .target-actions [data-profile]:not([data-rate]){grid-column:1/-1}
+  .step-rate input{font-size:20px}
+  .chart-editor .fields,.explorer .fields{gap:9px}
+  .trend-day{font-size:13px;text-align:left}
+}
+@media(max-width:380px){
+  .periods{grid-template-columns:repeat(3,1fr);display:grid}
+  .report-calendar button{font-size:12px}
+  .report-tools label{max-width:46%}
+  .day-tools button{font-size:11px}
+  .heading:has([data-export]) button svg{display:none}
+  .track-form .fields{gap:12px}
+}
+@media(prefers-color-scheme:dark){
+  :root{--violet:#b2a3ff;--plot:#66dfc0;--ink2:#c2d0df;--warning:#ffbf75;--card:#20283b}
+  [data-fav][aria-pressed=true] .icon{color:#ffc94b}
+  .day-tools button:first-child .icon{color:#78b6ff}
+}

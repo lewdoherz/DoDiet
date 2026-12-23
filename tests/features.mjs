@@ -175,6 +175,8 @@ try {
   await closed(phone);
   assert.equal(api('repeats').length,1);
 
+  // Compare the same effective date on both devices after copying into tomorrow.
+  await setDate(phone,day);
   await tab(phone,'Targets');
   const manual=api('targets');
   await click(phone,'Profile & energy');

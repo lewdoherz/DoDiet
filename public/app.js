@@ -1,4 +1,6 @@
 import { meals, labels, nutrients, micro, microKeys, groups, barcode, shift, monday, validDay, portion, sum } from './shared.js';
+import { tracker } from './tracker.js';
+import { insights } from './insights.js';
 import { scanCamera } from './scanner.js';
 import { planner } from './planner.js';
 import { profileTools } from './profile.js';
@@ -24,12 +26,14 @@ const datePicker = (day, text) => `<label class="date-picker">${icon('calendar-d
 const errorArea = '<div role="alert" class="error"></div>';
 const pages = { diary: ['Diary','book-open'], foods: ['Foods','apple'], trends: ['Trends','chart-no-axes-column'], targets: ['Targets','target'] };
 let date = today(), lastToday = date, page, signedIn = false, renderId = 0, toastTimer;
-let trendDays = 7, metric = 'kcal';
+
 const tools = { $, modal, esc, icon, fmt, display, dateText, today, errorArea, notify, showError, api, render,
   openModal, submitForm, confirmDelete, defaultMeal, portionText, microRows, logForm, day:()=>date,
   recipes:()=>{library={q:'',filter:'recipes'};return render();},
   diary:day=>{date=day;if(page==='diary')return render();location.hash='diary';} };
 const plans=planner(tools);
+const reports=insights(tools);
+const track=tracker(tools,reports.history);
 const profile=profileTools(tools);
 if ('serviceWorker' in navigator) {
   navigator.serviceWorker.register('/sw.js').catch(() => {
@@ -139,11 +143,11 @@ async function render() {
   document.querySelectorAll('nav a').forEach(a => a.setAttribute('aria-current', a.hash === '#' + page ? 'page' : 'false'));
   const main = $('#content');
   $('.mobile-date').replaceChildren();
-  const endpoint = {diary:'diary?day=' + date, trends:'trends?end=' + date + '&days=' + trendDays, targets:'targets'}[page];
+  const endpoint = {diary:'diary?day=' + date, trends:reports.endpoint(date), targets:'history?day='+date}[page];
   try {
     const data = endpoint ? await api(endpoint) : null;
     if (generation !== renderId) return;
-    ({diary:renderDiary, foods:renderFoods, trends:renderTrends, targets:renderTargets})[page](main, data);
+    ({diary:renderDiary, foods:renderFoods, trends:reports.show, targets:renderTargets})[page](main, data);
     if ($('#jump')) $('#jump').onchange = e => selectDate(e.target.value);
   } catch (err) {
     if (generation !== renderId) return;
@@ -235,7 +239,7 @@ function renderDiary(main, data) {
     <button data-day="${shift(date,7)}" aria-label="Next week">${icon('chevron-right')}</button>
     </section>
     <div class="dashboard">${summary(data)}
-    <div class="meals">${plans.actions(false)}${meals.map((name,i) => {
+    <div class="meals">${track.controls(data)}${plans.actions(false)}${meals.map((name,i) => {
       const entries = data.entries.filter(e => e.meal === name);
       return `<section class="meal card">
         <div class="meal-header">
@@ -245,12 +249,13 @@ function renderDiary(main, data) {
         </div>
         ${plans.dueRows(data.due,name)}
         ${entries.map(e => `<button class="entry" data-entry="${e.id}" aria-label="Edit ${esc(e.food.name)}">
-          <span><b>${esc(e.food.name)}</b><small>${esc(portionText(e))}</small></span>
+          <span><b>${esc(e.food.name)}</b><small>${e.time?esc(e.time)+' · ':''}<span>${esc(portionText(e))}</span></small></span>
           <span>${display(portion(e.food,e.amount,e.unit).kcal,'kcal')}</span>${icon('pencil',16)}</button>`).join('')}
         </section>`;
     }).join('')}</div>
     </div>`;
   $('#today').onclick = () => selectDate(today());
+  track.bind(main,data);
   plans.bind(main,data);
   $('#add').onclick = () => foodPicker(defaultMeal());
   $('.open-micros').onclick = () => showMicros(data);
@@ -320,7 +325,7 @@ function confirmDelete(label, details, path, revision, back) {
 const searchBox = () => `<div class="food-search"><div class="search-field">${icon('search',20)}
   <input type="search" aria-label="Search foods" placeholder="Search foods…" maxlength="100"></div>
   <button class="scan-launch" aria-label="Scan barcode" title="Scan or enter a barcode">${icon('barcode',22)} Scan</button></div>
-  <div class="tabs food-tabs">${[['all','All foods'],['recent','Recent'],['custom','My foods'],['recipes','Recipes']].map(([key,label]) =>
+  <div class="tabs food-tabs">${[['all','All foods'],['favorites','Favorites'],['frequent','Frequent'],['recent','Recent'],['custom','My foods'],['recipes','Recipes']].map(([key,label]) =>
     `<button data-filter="${key}">${label}</button>`).join('')}</div>
   <div class="results" aria-live="polite"></div>`;
 let library = { q:'', filter:'all' };
@@ -339,16 +344,28 @@ function bindSearch(root, state, meal) {
     try {
       const list = await api('foods?' + params);
       if (seq !== request || !results.isConnected) return;
-      const heading = state.q ? 'Search results' : { recent:'Recently logged',custom:'Custom foods',recipes:'My recipes',all:'Suggested foods' }[state.filter];
+      const heading = state.q ? 'Search results' : { favorites:'Your favorites',frequent:'Most logged',recent:'Recently logged',custom:'Custom foods',recipes:'My recipes',all:'Suggested foods' }[state.filter];
       results.innerHTML = `<h3>${heading}</h3>` + (list.length ? list.map((food,i) =>
         `<div class="food-result"><button data-index="${i}">
           <span><b>${esc(food.name)}</b><small>${food.recipe ? plans.recipeLabel(food) :
             `${food.source ? 'Open Food Facts · ' : food.revision ? 'Custom · ' : ''}${fmt(food.kcal)} kcal per ${fmt(food.base,2)} ${food.measure || 'g'}`}</small></span>
           ${icon('chevron-right',18)}</button>
+          <button data-fav="${i}" aria-label="Favorite ${esc(food.name)}" aria-pressed="${!!food.favorite}">${icon('star')}</button>
           ${!meal && food.revision ? `<button data-edit="${i}" aria-label="Edit ${esc(food.name)}">${icon('pencil',18)}</button>` : ''}</div>`).join('') :
         `<p>${state.q ? 'No matching foods. Try another name or create a custom food.' :
-          state.filter === 'recent' ? 'Recently logged foods will appear here.' : state.filter === 'recipes' ? 'Choose New recipe in Foods to save your first recipe.' : 'Create a custom food to save nutrition from a label.'}</p>`);
+          state.filter==='favorites'?'Tap the star next to a food or recipe to keep it here.':state.filter==='frequent'?'Log a food to see your most used choices.':state.filter === 'recent' ? 'Recently logged foods will appear here.' : state.filter === 'recipes' ? 'Choose New recipe in Foods to save your first recipe.' : 'Create a custom food to save nutrition from a label.'}</p>`);
       results.querySelectorAll('[data-index]').forEach(b => b.onclick = () => logForm(list[b.dataset.index], meal || defaultMeal(), null, meal ? () => foodPicker(meal,state) : null));
+      results.querySelectorAll('[data-fav]').forEach(b=>b.onclick=async()=>{
+        const food=list[b.dataset.fav];
+        b.disabled=true;
+        try {
+          await api('favorites','PUT',{id:food.id,favorite:!food.favorite});
+          food.favorite=!food.favorite;
+          b.setAttribute('aria-pressed',String(food.favorite));
+          if(state.filter==='favorites') await update();
+        } catch(error) { notify(error.message);await update(); }
+        finally { b.disabled=false; }
+      });
       results.querySelectorAll('[data-edit]').forEach(b => b.onclick = () => {
         const food=list[b.dataset.edit];
         if(food.recipe) plans.editRecipe(food);
@@ -572,6 +589,7 @@ function logForm(food, meal, entry, back) {
     <p>${food.recipe?'Partial totals include only ingredients with data. A dash means no data.':food.micros?'A dash means the value was not reported.':'This earlier entry was saved before micronutrient tracking.'}</p><div class="portion-list"></div></details>
     <div class="fields"><label>Meal<select name="meal">${meals.map(m => `<option ${m===meal?'selected':''}>${m}</option>`).join('')}</select></label>
     <label>Date<input type="date" name="day" min="1900-01-01" max="2199-12-31" value="${entry?.day || date}" required></label></div>
+    <label>Meal time <small>Optional · local time</small><input type="time" name="time" value="${entry?entry.time??'':date===today()?new Date().toTimeString().slice(0,5):''}"></label>
     ${errorArea}<div class="actions">${entry ? `<button type="button" class="remove">${icon('trash-2',17)} Delete</button>` : ''}
     <button class="primary">${entry ? 'Save changes' : 'Add to diary'}</button></div></form>`, back);
   const form = $('form',modal);
@@ -603,7 +621,7 @@ function logForm(food, meal, entry, back) {
   submitForm(form, async fields => {
     const day = fields.get('day');
     await api(path, entry ? 'PUT' : 'POST', {
-      day, meal: fields.get('meal'), amount: Number(fields.get('amount')), unit: Number(fields.get('unit')),
+      day, time:fields.get('time')||null, meal: fields.get('meal'), amount: Number(fields.get('amount')), unit: Number(fields.get('unit')),
       foodId: food.id, foodRevision: food.revision, revision: entry?.revision
     });
     date = day;
@@ -613,14 +631,23 @@ function logForm(food, meal, entry, back) {
     notify(entry ? 'Entry updated' : 'Added to ' + fields.get('meal').toLowerCase());
   });
 }
-function renderTargets(main, targets) {
-  main.innerHTML = `<div class="heading"><h1>Daily targets</h1></div>
+function renderTargets(main, {targets,revision,latest,dates}) {
+  const effective=date;
+  const until=dates.filter(d=>d.day>date).at(-1);
+  const source=dates.find(d=>d.day<=date);
+  main.innerHTML = `<div class="heading"><h1>Daily targets</h1>${datePicker(date,'From '+dateText(date,{dateStyle:'medium'}))}</div>
     <section class="card panel"><form><h2>Calories & macronutrients</h2>
-      <p>Set your own daily goals. The starting values are examples. Trends use your current targets for all dates.</p>
+      <p>Saving sets goals from <b>${dateText(date,{dateStyle:'medium'})}</b>${until?' through '+dateText(shift(until.day,-1),{dateStyle:'medium'}):' onward'}. Earlier days keep their targets.</p>
+      <details class="target-history"><summary>Target history · ${source?'Using '+source.day:'Original targets'}</summary>
+      <small>Choose a date above to set a new starting point. Each change lasts until the next one. Initial values are examples.</small>
+      ${dates.map(d=>`<button type="button" data-effective="${d.day}">${dateText(d.day,{dateStyle:'medium'})} · ${fmt(d.kcal)} kcal</button>`).join('')}</details>
+      ${targets.plan?`<div class="energy-preview">Goal Rate · ${fmt(targets.plan.baseline)} ${targets.plan.adjustment<0?'−':'+'} ${fmt(Math.abs(targets.plan.adjustment))} = <b>${fmt(targets.kcal)} kcal/day</b>
+        <label class="active-check"><input type="checkbox" name="clearPlan">End plan and keep these calories</label></div>`:''}
       ${profile.actions()}${nutrientFields(targets,true)}${microFields(targets,true)}${errorArea}
       <div class="actions"><a href="#diary" class="outline">Back to diary</a><button class="primary">Save targets</button></div>
     </form></section>`;
-  const currentSplit=profile.bind($('form',main),targets.ratios);
+  const currentSplit=profile.bind($('form',main),targets.ratios,latest);
+  main.querySelectorAll('[data-effective]').forEach(b=>b.onclick=()=>selectDate(b.dataset.effective));
   if(expandGoals) {
     expandGoals=false;
     const group=$('.nutrient-fields',main);
@@ -628,51 +655,12 @@ function renderTargets(main, targets) {
     group.scrollIntoView();
   }
   submitForm($('form', main), async fields => {
-    await api('targets','PUT',{...valuesFrom(fields),ratios:currentSplit(),previous:targets});
+    await api('targets','PUT',{...valuesFrom(fields),...currentSplit(),day:effective,revision,previous:targets});
     notify('Daily targets saved');
     location.hash = 'diary';
   });
 }
 
-function renderTrends(main, { days, targets }) {
-
-  const isMicro=!!micro[metric];
-  const logged = days.filter(d=>d.count);
-  const value=d=>isMicro ? d.micros[metric] : d[metric];
-  const goal=isMicro ? targets.micros[metric] : targets[metric];
-  const partial=d=>isMicro && value(d)!=null && (d.reported[metric]<d.count || d.partial?.[metric]);
-  const known=logged.filter(d=>value(d)!=null);
-  const average=known.reduce((s,d)=>s+value(d),0)/known.length;
-  const max=Math.max(goal||0, ...days.map(d=>value(d)||0)) * 1.12 || 1;
-  const col = 100 / days.length;
-  const target = 100 - (goal||0) / max * 100;
-  const totalLabel=d=>!d.count?'No entries':value(d)==null?'Unreported':display(value(d),metric)+(partial(d)?' · partial':'');
-  const options=keys=>keys.map(k=>`<option value="${k}" ${metric===k?'selected':''}>${labels[k]}</option>`).join('');
-  main.innerHTML = `<div class="heading"><h1>Trends</h1>
-    ${datePicker(date,'Ending ' + dateText(date,{month:'short',day:'numeric',year:'numeric'}))}</div>
-    <section class="card panel trends">
-      <div class="row"><div class="tabs">${[7,30].map(n => `<button aria-pressed="${n===trendDays}" data-count="${n}">${n} days</button>`).join('')}</div>
-      <select aria-label="Metric">${options(nutrients)}${Object.entries(groups).map(([name,keys])=>`<optgroup label="${name}">${options(keys)}</optgroup>`).join('')}</select></div>
-      <div class="row chart-heading"><div><small>${isMicro?'Average per reporting day':'Average per logged day'}</small>
-        <h2>${known.length ? esc(display(average,metric)) : logged.length?'No values reported':'No entries yet'}</h2></div>
-        <div class="legend">${goal?'Target '+esc(display(goal,metric)):'No target set'}</div></div>
-      <svg class="chart ${metric}" viewBox="0 0 100 100" preserveAspectRatio="none" role="img" aria-label="Daily ${labels[metric]}">
-        ${days.map((d,i) => `<rect class="${partial(d)?'partial':''}" x="${col*(i+0.2)}" y="${100-(value(d)||0)/max*100}" height="${(value(d)||0)/max*100}" width="${col*0.6}"><title>${dateText(d.day)} · ${esc(totalLabel(d))}</title></rect>`).join('')}
-        ${goal?`<line x1="0" x2="100" y1="${target}" y2="${target}" vector-effect="non-scaling-stroke" />`:''}
-      </svg>
-      <div class="row axis">${(trendDays===7 ? days : [days[0],days[9],days[19],days[29]]).map(d => `<span>${dateText(d.day,trendDays===7?{weekday:'short'}:undefined)}</span>`).join('')}</div>
-      <p>${logged.length} of ${days.length} days logged. ${isMicro?`${known.length} reported ${labels[metric]}. The average includes partial totals (lighter bars) and excludes unreported days.`:'Days without entries are excluded from the average.'}</p>
-      <h3>Daily totals</h3>
-      ${[...days].reverse().map(d => `<button class="row trend-day" data-jump="${d.day}">${dateText(d.day,{weekday:'short',month:'short',day:'numeric'})}
-        <span>${d.count ? esc(totalLabel(d)) : '—'} ${icon('chevron-right',16)}</span></button>`).join('')}
-    </section>`;
-  $('select',main).onchange = e => { metric = e.target.value; renderTrends(main,{days,targets}); };
-  main.querySelectorAll('[data-count]').forEach(b => b.onclick = () => { trendDays = Number(b.dataset.count); render(); });
-  main.querySelectorAll('[data-jump]').forEach(b => b.onclick = () => {
-    if (!validDay(b.dataset.jump)) return;
-    date = b.dataset.jump; location.hash = 'diary';
-  });
-}
 async function start() {
   try {
     const session = await api('session');

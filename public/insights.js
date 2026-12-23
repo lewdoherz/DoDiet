@@ -1,0 +1,334 @@
+import {shift,validDay,micro,nutrients} from './shared.js';
+import {metrics,nutrition,body,panels,period,daysBetween,unitFor,reading,incomplete,targetFor,stats,series} from './metrics.js';
+
+const modes={'7':'7 days','30':'30 days',week:'Week',month:'Month',year:'Year',custom:'Custom'};
+const windows=[1,7,14,30];
+const checks=v=>v?'checked':'';
+const selected=(a,b)=>a===b?'selected':'';
+const mod=(n,i)=>Math.round(n*10**i)/10**i;
+
+export function insights({$,modal,esc,icon,fmt,dateText,errorArea,notify,api,render,openModal,submitForm,day,diary,today}) {
+  let tab='Dashboard',mode='7',custom,anchor,linked,metric='kcal',smooth=1,focusHistory=false;
+  function history(k,date) {
+    metric=k;anchor=linked=date;smooth=1;mode='30';focusHistory=true;
+    location.hash='trends';
+  }
+  const endpoint=date=>{
+    if(date!==linked){anchor=date;linked=date;}
+    const [from,to]=mode==='custom'?custom:period(anchor,mode);
+    return 'report?from='+(validDay(from)?from:'1900-01-01')+'&to='+to;
+  };
+  function show(main,{days,layout,imperial,latest}) {
+    const first=days[0].day,last=days.at(-1).day,only=layout.completeOnly;
+    const completed=days.filter(d=>d.details.complete).length;
+    const logged=days.filter(d=>d.count).length;
+    const unit=k=>unitFor(k,imperial);
+    const value=(n,k)=>n==null?'—':number(n/unit(k).scale,k)+' '+unit(k).unit;
+    const number=(n,k)=>n>0 && n<.001?'<0.001':fmt(n,micro[k]?3:k==='kcal'||k==='water'&&!imperial?0:2);
+    const label=d=>dateText(d,{dateStyle:'medium'});
+    const periodLabel=first===last?label(first):dateText(first,first.slice(0,4)===last.slice(0,4)?undefined:{dateStyle:'medium'})+' – '+label(last);
+    const metricOptions=k=>Object.keys(metrics).map(x=>`<option value="${x}" ${selected(x,k)}>${metrics[x][0]} (${unit(x).unit})</option>`).join('');
+    const smoothing=w=>windows.map(n=>`<option value="${n}" ${selected(n,w)}>${n===1?'Daily':n+'-day mean'}</option>`).join('');
+    const plots=[];
+    const detail=(d,k)=>reading(d,k)==null?(nutrition.includes(k)&&d.count?'Unreported':'—'):
+      esc(value(reading(d,k),k))+(incomplete(d,k)?' · partial':'');
+    const tone=i=>i?'indigo':'jade';
+    function graph({keys,window=1,style='line'},withTarget=false) {
+      const tracks=keys.map((k,i)=>({k,color:tone(i),...unit(k),
+        points:series(days,k,window,only).map(v=>v==null?null:v/unit(k).scale)}));
+      const any=tracks.some(t=>t.points.some(v=>v!=null));
+      const target=withTarget?days.map(d=>targetFor(d,keys[0])):[];
+      const goals=target.some(v=>v!=null);
+      const units=[...new Set(tracks.map(t=>t.unit))];
+      const legend=`<div class="series-key">${tracks.map((t,i)=>`<span class="${t.color}">${t.name} · ${t.unit}${units.length>1?(i?' (R)':' (L)'):''}</span>`).join('')}${goals?'<span class="refline">Target</span>':''}</div>`;
+      if(!any) return legend+`<div class="empty-plot">${icon('trend',26)}<span>${only?'No eligible readings. Check complete days or change the filter.':'No readings in this range. Add a record in Diary or change dates.'}</span></div>`;
+      const bar=style==='bar',n=days.length;
+      const width=matchMedia('(max-width: 480px)').matches?318:430;
+      const left=47,right=width-(units.length>1?47:12),height=135,top=14,bottom=top+height;
+      const step=(right-left)/n;
+      const x=i=>mod(left+step*(i+.5),2);
+      const scales=units.map(u=>{
+        const known=tracks.filter(t=>t.unit===u).flatMap(t=>t.points).filter(Number.isFinite);
+        if(goals) known.push(...target.filter(Number.isFinite));
+        if(!known.length) return null;
+        const min=Math.min(...known),max=Math.max(...known);
+        const margin=Math.max((max-min)*.12,max*.015,.00001);
+        const low=bar?0:Math.max(0,min-margin), high=max===0?1:max+margin;
+        const power=10**Math.floor(Math.log10((high-low)/4));
+        const tick=[1,1.5,2,2.5,3,4,5,6,8,10,12,15].map(m=>m*power)
+          .find(t=>(Math.floor(low/t)+4)*t>=high);
+        const start=Math.floor(low/tick)*tick;
+        const size=4*tick;
+        return {start,size,y:v=>mod(bottom-(v-start)/size*height,2)};
+      });
+      const axes=Array.from({length:5},(_,i)=>{
+        const y=bottom-i*height/4;
+        return `<path class="grid" d="M${left} ${y}H${right}"/>`+scales.map((axis,j)=>{
+          if(!axis)return '';
+          const a=axis.start+axis.size*i/4;
+          const text=a>9999||a>0&&a<.001?a.toExponential(1):Number(a.toPrecision(4));
+          return `<text class="${tone(j)}" x="${j?right+6:left-6}" y="${y+4}" text-anchor="${j?'start':'end'}">${text}</text>`;
+        }).join('');
+      }).join('');
+      function line(values,y,goal=false) {
+        let path='';
+        values.forEach((v,i)=>{
+          if(v==null) return;
+          if(goal) {
+            path+=`${values[i-1]==null?'M':'L'}${x(i)-step/2} ${y(v)}H${x(i)+step/2}`;
+          } else path+=`${values[i-1]==null?'M':'L'}${x(i)} ${y(v)}`;
+        });
+        return `<path class="${goal?'goal-path':'trace'}" d="${path}"/>`;
+      }
+      const traces=tracks.map((t,j)=>{
+        const scale=scales[units.indexOf(t.unit)];
+        if(!scale) return '';
+        const y=scale.y;
+        const size=Math.min(22,step*.76/tracks.length);
+        return `<g class="${t.color}">${bar?'':line(t.points,y)}${t.points.map((v,i)=>{
+          if(v==null) return '';
+          const partial=window===1 && incomplete(days[i],t.k);
+          const tip=`<title>${label(days[i].day)} · ${t.name} ${esc(number(v,t.k))} ${t.unit}${partial?' · partial':''}</title>`;
+          const cx=x(i)+size*(j-(tracks.length-1)/2);
+          return bar?`<rect class="${partial?'partial':''}" x="${cx-size*.46}" y="${Math.min(bottom-1,y(v))}" width="${size*.92}" height="${Math.max(1,bottom-y(v))}" rx="${Math.min(size/4,3)}">${tip}</rect>`:
+            `<circle class="${partial?'partial':''}" cx="${x(i)}" cy="${y(v)}" r="${n>70?1.3:n>15?2.6:3.8}">${tip}</circle>`;
+        }).join('')}</g>`;
+      }).join('');
+      const ticks=Array.from({length:Math.min(n,4)},(_,i)=>Math.round(i*(n-1)/(Math.min(n,4)-1||1)));
+      const dates=ticks.map(i=>{
+        const opts=n>365?{month:'short',year:'2-digit'}:{month:'short',day:'numeric'};
+        return `<text x="${x(i)}" y="${bottom+20}" text-anchor="${i===0&&n>1?'start':i===n-1&&n>1?'end':'middle'}">${dateText(days[i].day,opts)}</text>`;
+      }).join('');
+      const id=plots.length;
+      const info=i=>`<button data-open-day="${days[i].day}">${dateText(days[i].day)} ${icon('chevron-right',13)}</button>${tracks.map(t=>
+        `<b class="${t.color}">${t.points[i]==null?'—':esc(number(t.points[i],t.k))+' '+t.unit+(window===1&&incomplete(days[i],t.k)?'*':'')}</b>`).join('')}${goals?' <small>/ '+esc(value(target[i],keys[0]))+'</small>':''}`;
+      const index=days.findLastIndex((_,i)=>tracks.some(t=>t.points[i]!=null));
+      plots.push({x,left,width,step,info,index});
+      return legend+`<div class="plot" data-plot="${id}">
+        <svg viewBox="0 0 ${width} 178" class="chart ${keys[0]}" role="slider" aria-label="Inspect ${tracks.map(t=>t.name).join(' and ')} by date" tabindex="0" aria-valuemin="1" aria-valuemax="${n}">
+        ${axes}${dates}${traces}${goals?line(target,scales[0].y,true):''}
+        <path class="guide" d="M${x(index)} ${top}V${bottom}"/></svg>
+        <div class="readout">${info(index)}</div></div>`+
+        (window!==1?`<small>Trailing ${window} days · reported values in range only</small>`:'')+
+        (window===1 && keys.some(k=>days.some(d=>incomplete(d,k)))?'<small>* Lighter marks show partial totals.</small>':'');
+    }
+
+    const charts=layout.charts;
+    const saved=(c,i)=>`<section class="card insight"><div class="row"><h2>${esc(c.name)}</h2>
+      <button class="small-btn" data-edit-chart="${i}" aria-label="Edit ${esc(c.name)}">${icon('pencil',17)}</button></div>
+      ${graph(c)}</section>`;
+    function gaps(full) {
+      const rows=nutrition.map(k=>({k,...stats(days,k,only)}));
+      const list=full?rows:rows.filter(r=>r.goals).sort((a,b)=>a.percent-b.percent).slice(0,5);
+      return `<section class="card insight report-list"><h2>${full?'Nutrition report':'Nutrient goals'}</h2>
+        <p>${full?'Average intake per fully reported day. Coverage counts those days out of eligible dates. Only dates with a goal count toward the comparison.':'Lowest intake relative to saved goals. Open Reports for coverage.'}</p>
+        ${list.map(r=>`<button class="report-item" data-key="${r.k}">
+          <span>${metrics[r.k][0]}<small>${r.count}/${r.eligible} days${r.partial?' · '+r.partial+' partial':''}</small></span>
+          <span>${esc(value(r.mean,r.k))}<small>${r.goals?fmt(r.percent,1)+'% of goal':'No comparison'}</small></span>
+          ${r.goals?`<progress max="100" value="${Math.min(100,r.percent)}" aria-label="${metrics[r.k][0]} goal"></progress>
+            ${full?`<small>Below goal on ${r.below} of ${r.goals} matched days${r.below?' · mean gap on those days '+esc(value(r.gap,r.k)):''}</small>`:''}`:''}
+        </button>`).join('')||'<p>No fully reported days with saved targets.</p>'}
+        <small>Gaps compare your logs with personal targets. They cannot establish a nutritional deficiency.</small></section>`;
+    }
+    function measures() {
+      return `<section class="card insight"><h2>Measurements</h2><p>Latest in range · change since first reading</p>${Object.keys(body).map(k=>{
+        const list=days.filter(d=>(!only||d.details.complete)&&reading(d,k)!=null);
+        const d=list.at(-1);
+        if(!d) return '';
+        const diff=reading(d,k)-reading(list[0],k);
+        return `<button class="body-row row" data-key="${k}"><span>${metrics[k][0]}<small>${label(d.day)}</small></span>
+          <span>${esc(value(reading(d,k),k))}<small>${list.length===1?'First reading':(diff>0?'+':'')+esc(value(diff,k))}</small></span></button>`;
+      }).join('')||'<p>Add a reading with Body in the diary to see changes here.</p>'}</section>`;
+    }
+    function progress() {
+      const p=days.at(-1).targets.plan;
+      if(!p) return `<section class="card insight goal"><h2>Weight goal</h2><p>Compare your recorded weight with an optional plan. Preview a weekly rate and see its energy estimate before saving.</p>
+        <a class="outline" href="#targets">${icon('target',18)} Set a Goal Rate</a></section>`;
+      const current=latest?.kg??p.current,dir=Math.sign(p.goal-p.current);
+      const percent=dir?100*(current-p.current)/(p.goal-p.current):100;
+      const done=dir?percent>=100:Math.abs(current-p.goal)<.001;
+      const left=(p.goal-current)*Math.sign(p.rate);
+      const wait=p.rate && left>0?Math.ceil(7*left/Math.abs(p.rate)):0;
+      const eta=wait && wait<=36525?shift(latest?.day??p.start,wait):null;
+      return `<section class="card insight goal"><div class="row"><h2>Weight goal</h2><a href="#targets">Review ${icon('chevron-right',16)}</a></div>
+        <p>${latest?'Recorded '+label(latest.day):'Starting weight · '+label(p.start)}</p>
+        <div class="row weight-tile"><strong>${esc(value(current,'weight'))}</strong>${icon('arrow-right')}<b>${esc(value(p.goal,'weight'))}</b></div>
+        <progress aria-label="Weight progress" value="${Math.max(0,Math.min(percent,100))}" max="100"></progress>
+        <p>${done?'Goal reached · review your energy target':!p.rate?'Maintaining':(p.rate<0?'Lose ':'Gain ')+esc(value(Math.abs(p.rate),'weight'))+'/week'+(eta&&validDay(eta)?' · estimate '+label(eta):'')}</p>
+        <b>${fmt(p.baseline)} ${p.adjustment<0?'−':'+'} ${fmt(Math.abs(p.adjustment))} = ${fmt(p.target)} kcal/day</b>
+        <small>Progress uses all weigh-ins since ${label(p.start)}. Updates never change targets automatically.</small></section>`;
+    }
+    function average(k) {
+      const s=stats(days,k,only);
+      return `<strong class="mean">${esc(value(s.mean,k))}</strong><small>Daily average · ${s.count} days${s.partial?' · '+s.partial+' partial excluded':''}</small>`;
+    }
+    function panel(k) {
+      if(k==='goal')return progress();
+      if(k==='body')return measures();
+      if(k==='gaps')return gaps(false);
+      if(k==='macros')return `<section class="card insight"><h2>Macronutrients</h2><p>Daily average · select a nutrient to explore</p>
+        ${nutrients.slice(1).map(k=>{
+          const data=stats(days,k,only);
+          return `<button class="macro-link ${k}" data-key="${k}"><div class="row">${metrics[k][0]}<span>${esc(value(data.mean,k))}</span></div>
+           <progress max="100" value="${Math.min(data.percent??0,100)}"></progress><small>${data.goals?fmt(data.percent)+'% of goal':'No comparison'}</small></button>`;
+        }).join('')}</section>`;
+      const key=k==='water'?k:'kcal';
+      return `<section class="card insight"><div class="row"><h2>${panels[k]}</h2>
+        <button class="small-btn" data-key="${k==='compare'?'weight':key}" aria-label="Explore ${panels[k]}">${icon('chevron-right',19)}</button></div>
+        ${k==='compare'?graph({keys:['weight','kcal']}):average(key)+graph({keys:[key],style:'bar'},key==='kcal')}</section>`;
+    }
+
+    function content() {
+      if(tab==='Reports') return `<div class="insight-grid"><div>${gaps(true)}</div><div class="card-stack">
+        ${panel('energy')}${measures()}${panel('water')}</div></div>`;
+      if(tab==='Charts') return `<div class="row chart-title"><h2>My charts</h2><button data-new class="primary">${icon('plus',18)} New chart</button></div>
+        <div class="insight-grid">${charts.map(saved).join('')}
+        <section class="card insight blank-chart"><h2>Compare two metrics</h2><p>Pair weight with energy, water with sodium, or any two measurements. Each chart can have its own smoothing window.</p>
+        <button class="outline" data-pair>Weight &amp; calories ${icon('plus',16)}</button></section></div>`;
+      const pinned=charts.map((c,i)=>c.pin?saved(c,i):'').join('');
+      return `<div class="insight-grid">${pinned}${layout.panels.map(panel).join('')||(!pinned?'<p>Choose Customize to show panels, or pin a chart.</p>':'')}</div>`;
+    }
+    const calendar=`<div class="row report-calendar"><button data-step="-1" aria-label="Previous period">${icon('chevron-left')}</button>
+      <button data-range>${icon('calendar-days',17)}${periodLabel}${icon('chevron-down',14)}</button>
+      <button data-step="1" aria-label="Next period">${icon('chevron-right')}</button></div>`;
+    main.innerHTML=`<div class="heading"><h1>Trends</h1>
+      <button class="outline" data-export>${icon('downfile',18)} Export</button>
+      <button class="outline" data-customize>${icon('sliders-horizontal',18)} Customize</button></div>
+      <div class="view-switch">${['Dashboard','Charts','Reports'].map(t=>`<button aria-pressed="${tab===t}" data-tab="${t}">${t}</button>`).join('')}</div>
+      <section class="report-tools card"><div class="periods">${Object.entries(modes).map(([m,label])=>
+        `<button data-period="${m}" aria-pressed="${mode===m}">${label}</button>`).join('')}</div>${calendar}
+        <div class="row"><small>${logged} of ${days.length} days logged. ${completed} complete.</small>
+        <label class="active-check"><input type="checkbox" name="completeOnly" ${checks(only)}>Complete days only</label></div>
+      </section>
+      ${content()}
+      <section class="insight card explorer">
+        <h2>Explore daily history</h2>
+        <div class="fields"><select aria-label="Metric">${metricOptions(metric)}</select>
+          <select aria-label="Smoothing">${smoothing(smooth)}</select></div>
+        ${average(metric)}${graph({keys:[metric],style:'bar',window:smooth},nutrition.includes(metric)&&smooth===1)}
+        <p>Means use fully reported observations only. A dash indicates missing data. Choose a date to open its diary.</p>
+        <details class="daily-values"><summary>Daily values and targets</summary>
+        ${days.toReversed().filter(d=>!only||d.details.complete).map(d=>`<button class="row trend-day" data-open-day="${d.day}">
+          ${label(d.day)}<span>${detail(d,metric)}${targetFor(d,metric)!=null?' / '+esc(value(targetFor(d,metric),metric)):''} ${icon('chevron-right',15)}</span></button>`).join('')||'<p>No complete days.</p>'}
+        </details>
+      </section>`;
+    if(focusHistory) {
+      focusHistory=false;
+      $('.daily-values',main).open=true;
+      $('.explorer',main).scrollIntoView({block:'start'});
+    }
+    main.querySelectorAll('[data-plot]').forEach(root=>{
+      const {info,index,step,left,width,x}=plots[root.dataset.plot],svg=$('svg',root);
+      let cursor=index;
+      function move(i) {
+        cursor=Math.max(0,Math.min(days.length-1,i));
+        const out=$('.readout',root);
+        out.innerHTML=info(cursor);
+        svg.setAttribute('aria-valuenow',cursor+1);
+        svg.setAttribute('aria-valuetext',label(days[cursor].day)+' '+out.textContent);
+        $('.guide',svg).setAttribute('d','M'+x(cursor)+' 14V149');
+        out.querySelector('button').onclick=()=>diary(days[cursor].day);
+      }
+      function scrub(e) {
+        const r=svg.getBoundingClientRect();
+        move(Math.floor(((e.clientX-r.left)*width/r.width-left)/step));
+      }
+      move(index);
+      svg.onpointerdown=scrub;
+      svg.onpointermove=e=>{if(e.pointerType==='mouse'||e.buttons) scrub(e);};
+      svg.onkeydown=e=>{
+        const key={ArrowLeft:cursor-1,ArrowRight:cursor+1,Home:0,End:days.length-1}[e.key];
+        if(key!=null){e.preventDefault();move(key);}
+      };
+    });
+    const bind=(selector,fn)=>main.querySelectorAll(selector).forEach(b=>b.onclick=()=>fn(b.dataset));
+    const redraw=()=>show(main,{days,layout,imperial,latest});
+    const explore=()=>{
+      redraw();
+      $('.explorer',main).scrollIntoView({block:'start'});
+    };
+    bind('[data-tab]',d=>{tab=d.tab;redraw();});
+    bind('[data-key]',d=>{metric=d.key;smooth=1;explore();});
+    bind('.trend-day',d=>diary(d.openDay));
+    $('[aria-label="Metric"]',main).onchange=e=>{metric=e.target.value;explore();};
+    $('[aria-label="Smoothing"]',main).onchange=e=>{smooth=+e.target.value;explore();};
+    function chooseRange() {
+      openModal('Report dates',`<form><label>From<input type="date" required name="from" value="${first}"></label>
+        <label>Through<input type="date" required name="to" value="${last}"></label>
+        <small>Both dates included. Choose up to 3,660 days.</small>${errorArea}
+        <button class="primary">Show range</button><button class="outline" type="button">Last 7 days through today</button></form>`);
+      $('.outline',modal).onclick=()=>{anchor=today();mode='7';modal.close();render();};
+      submitForm($('form',modal),fields=>{
+        const a=fields.get('from'),b=fields.get('to');
+        if(!validDay(a)||!validDay(b)||a>b||daysBetween(a,b)>=3660)throw Error('Check dates and range length.');
+        custom=[a,b];anchor=b;mode='custom';modal.close();render();
+      });
+    }
+    bind('[data-range]',chooseRange);
+    bind('[data-period]',d=>{
+      if(d.period==='custom')return chooseRange();
+      mode=d.period;render();
+    });
+    bind('[data-step]',d=>{
+      const next=d.step==='1',start=shift(first,days.length*(next?1:-1)),end=shift(last,days.length*(next?1:-1));
+      const adjacent=next?shift(last,1):shift(first,-1);
+      const calendar=['week','month','year'].includes(mode);
+      if(!validDay(adjacent)||(!calendar&&(!validDay(start)||!validDay(end))))return notify('End of supported calendar');
+      anchor=calendar?adjacent:end;
+      if(mode==='custom')custom=[start,end];
+      render();
+    });
+    async function save(patch) {
+      await api('dashboard','PUT',{...layout,...patch});
+      modal.close();await render();
+    }
+    $('[name="completeOnly"]',main).onchange=async e=>{
+      const b=e.target;b.disabled=true;
+      try {await save({completeOnly:b.checked});} catch(err){b.checked=only;b.disabled=false;notify(err.message);}
+    };
+    bind('[data-export]',()=>{
+      const path='/api/export?from='+first+'&amp;to='+last+'&amp;format=';
+      openModal('Export diary',`<p>${periodLabel} · Includes every day, even incomplete days, plus private notes and measurements. Store downloads securely.</p>
+        <div class="export-options"><a class="outline" download href="${path}csv">CSV · daily rows</a>
+        <a class="outline" download href="${path}json">JSON · with food details</a></div>
+        <small>Metric units. For a restorable backup use your encrypted snapshots.</small>`);
+    });
+    bind('[data-customize]',()=>{
+      const toggle=(name,k,label,on)=>`<label class="active-check"><input type="checkbox" name="${name}" value="${k}" ${checks(on)}>${esc(label)}</label>`;
+      openModal('Customize dashboard',`<form class="layout-form"><div>${Object.entries(panels).map(([k,label])=>toggle('panels',k,label,layout.panels.includes(k))).join('')}</div>
+        ${charts.length?`<h3>Pinned charts</h3><div>${charts.map((c,i)=>toggle('pins',i,c.name,c.pin)).join('')}</div>`:''}
+        ${errorArea}<button class="primary">Save dashboard</button></form>`);
+      submitForm($('form',modal),async fields=>{
+        const pins=fields.getAll('pins');
+        await save({panels:fields.getAll('panels'),charts:charts.map((c,i)=>({...c,pin:pins.includes(String(i))}))});
+        if(tab!=='Dashboard'){tab='Dashboard';await render();}
+      });
+    });
+    function edit(i) {
+      const existing=charts[i],c=existing||{name:i===-2?'Weight & calories':'',keys:i===-2?['weight','kcal']:['kcal'],window:1,pin:true};
+      openModal(existing?'Edit chart':'New chart',`<form class="chart-editor">
+        <label>Chart name<input name="title" maxlength="60" value="${esc(c.name)}" placeholder="My comparison" required></label>
+        <label>First metric<select name="firstKey">${metricOptions(c.keys[0])}</select></label>
+        <label>Second metric<select name="secondKey"><option value="">None</option>${metricOptions(c.keys[1])}</select></label>
+        <div class="fields"><label>Style<select name="style"><option value="line">Lines</option><option value="bar" ${selected('bar',c.style)}>Bars</option></select></label>
+        <label>Values<select name="smooth">${smoothing(c.window)}</select></label></div>
+        <small>Different units use separate axes. Missing readings leave gaps.</small>
+        <label class="active-check"><input name="pin" type="checkbox" ${checks(c.pin)}>Pin to dashboard</label>${errorArea}
+        <button class="primary">Save chart</button>${existing?'<button type="button" class="remove">Remove chart</button>':''}</form>`);
+      submitForm($('form',modal),fields=>{
+        const next=charts.slice();
+        next[existing?i:charts.length]={name:fields.get('title'),keys:[fields.get('firstKey'),fields.get('secondKey')].filter(Boolean),
+          window:+fields.get('smooth'),style:fields.get('style'),pin:fields.has('pin')};
+        return save({charts:next});
+      });
+      if(existing) $('.remove',modal).onclick=()=>{
+        openModal('Remove chart?',`<form><p>Remove ${esc(c.name)} from Charts and Dashboard? All readings stay in the diary.</p>${errorArea}<button class="primary danger">Delete chart</button></form>`,()=>edit(i));
+        submitForm($('form',modal),()=>save({charts:charts.filter((_,index)=>index!==i)}));
+      };
+    }
+    bind('[data-new]',()=>edit(-1));
+    bind('[data-pair]',()=>edit(-2));
+    bind('[data-edit-chart]',d=>edit(+d.editChart));
+  }
+  return {endpoint,show,history};
+}

@@ -204,7 +204,7 @@ test('ratio mode recalculates authoritative grams, survives restart and stale ed
     }
     assert.deepEqual(run('targets'),fixed);
     const ratios=[22.5,47.5,30],micros={calcium:800};
-    const ratioMode=run('targets','PUT',{...fixed,ratios,micros,protein:1,previous:fixed});
+    const ratioMode=run('targets','PUT',{...fixed,day,ratios,micros,protein:1,previous:fixed});
     assert.deepEqual(ratioMode,{kcal:2000,protein:112.5,carbs:237.5,fat:66.7,ratios,micros});
     run('profile','PUT',{...profile,adjustment:-150,revision:0});
     db.close();
@@ -212,7 +212,7 @@ test('ratio mode recalculates authoritative grams, survives restart and stale ed
     run=api(db);
     assert.equal(run('profile').settings.adjustment,-150);
     assert.deepEqual(run('targets'),ratioMode);
-    const target=run('targets','PUT',{kcal:2400,previous:ratioMode});
+    const target=run('targets','PUT',{kcal:2400,day,previous:ratioMode});
     assert.deepEqual(target,{kcal:2400,protein:135,carbs:285,fat:80,ratios,micros});
     assert.deepEqual(run('trends?end='+day).targets,target);
     assert.deepEqual(run('diary?day='+day).targets,target);
@@ -238,6 +238,7 @@ test('v2 and v3 restores migrate intact and current backups restore ratios, plan
   const food=api(db)('foods','POST',drink);
   api(db)('targets','PUT',{...api(db)('targets'),micros:{d:10}});
   api(db)('entries','POST',{...item(food),day,meal});
+  db.exec('DROP TRIGGER remove_time; DROP TABLE journal; DROP TABLE entry_times; DROP TABLE favorites; DROP TABLE dashboard; DROP TABLE target_log;');
   db.exec('ALTER TABLE targets DROP COLUMN ratios; DROP TABLE recipes; DROP TABLE repeats; DROP TABLE decisions; DROP TABLE copies; DROP TABLE profile; PRAGMA user_version=2');
   const dump=()=>['owner','targets','foods','entries'].map(table=>db.prepare('SELECT '+(table==='targets'?'id,kcal,protein,carbs,fat,micros':'*')+' FROM '+table).all());
   const orig=dump();
@@ -255,6 +256,7 @@ test('v2 and v3 restores migrate intact and current backups restore ratios, plan
   run('repeats/1/decide','POST',{day,revision:1,action:'log'});
   const copy={from:day,sourceMeal:meal,day:next,meal,items:[{entryId:2,entryRevision:1}]};
   run('copy','POST',copy);
+  db.exec('DROP TRIGGER remove_time; DROP TABLE journal; DROP TABLE entry_times; DROP TABLE favorites; DROP TABLE dashboard; DROP TABLE target_log;');
   db.exec('ALTER TABLE targets DROP COLUMN ratios; PRAGMA user_version=3');
   const v3=join(dir,'rev3');
   snapshot('backup',join(dir,'rev3.sqlite'),second);
