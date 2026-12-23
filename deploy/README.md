@@ -91,6 +91,8 @@ Expect an anonymous session and HTTP 401 for foods. Verify the certificate, then
 
 ## 5. Encrypted off-server backups
 
+For hands-off nightly uploads and monthly recovery checks, see [Private Google Drive backups](drive-backups.md). The manual instructions below also work independently.
+
 Use compatible [age and age-keygen](https://github.com/FiloSottile/age) releases on the two machines. The snapshot tool uses the `age` command for encryption. The tested version was 1.4.0. A newer recipient format may require upgrading an older distribution package.
 
 On the **home computer**, in a private folder on encrypted storage, run this once.

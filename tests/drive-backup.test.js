@@ -1,0 +1,126 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync, mkdirSync } from 'node:fs';
+import { randomBytes, createHash } from 'node:crypto';
+import { execFileSync } from 'node:child_process';
+import { join } from 'node:path';
+import { tmpdir } from 'node:os';
+import { openDatabase, setPassword, owner, verify } from '../lib/db.js';
+import { archiveName, archiveTime, retention, seal, upload, recover } from '../scripts/drive-backup.js';
+
+const job='1234567890abcdef', day=86400000;
+const at=Date.parse('2026-01-04T19:00:00Z');
+const file=t=>archiveName(job,t);
+const sha=data=>createHash('sha256').update(data).digest('hex');
+const json=p=>JSON.parse(readFileSync(p,'utf8'));
+
+test('Shanghai midnight, Monday, month boundaries and 7/4/12 rotation',()=>{
+  const a=file(Date.parse('2025-08-31T15:59:59Z'));
+  const b=file(Date.parse('2025-08-31T16:00:00Z'));
+  assert.ok(archiveTime(job,b)>archiveTime(job,a));
+  assert.equal(archiveTime(job,'../'+a),null);
+  const series=Array.from({length:440},(_,i)=>file(at-i*day));
+  const keep=retention(job,[...series,'taxes.age',file(at-2000),'archive.zip']);
+  const latestByPeriod=fn=>{
+    const found=new Set();
+    return series.filter(n=>{
+      const k=fn(new Date(archiveTime(job,n)+8*3600000));
+      if(found.has(k)) return false;
+      found.add(k);
+      return true;
+    });
+  };
+  const weekly=latestByPeriod(d=>Math.floor((d.getTime()-4*day)/(7*day)));
+  const monthly=latestByPeriod(d=>d.toISOString().slice(0,7));
+  assert.deepEqual(keep,new Set([...series.slice(0,7),...weekly.slice(0,4),...monthly.slice(0,12)]));
+  const sameDay=file(archiveTime(job,b)+3000);
+  assert.deepEqual(retention(job,[a,b,sameDay]),new Set([a,sameDay]));
+});
+
+function fixture(t) {
+  const dir=mkdtempSync(join(tmpdir(),'dodiet-fixture-'));
+  const handles=[];
+  t.after(()=>{
+    for(const db of handles) if(db.isOpen) db.close();
+    rmSync(dir,{recursive:true,force:true,maxRetries:3});
+  });
+  const state=join(dir,'job'),spool=join(dir,'sealed');
+  for(const d of [state,spool]) mkdirSync(d);
+  const records=new Map();
+  const remote={
+    list:()=>[...records].map(([Path,{id,data}])=>({Path,ID:id,Size:data.length})),
+    put:(p,n)=>{assert.ok(!records.has(n));records.set(n,{id:randomBytes(12).toString('hex'),data:readFileSync(p)});},
+    get:(n,p)=>writeFileSync(p,records.get(n).data,{flag:'wx'}),
+    remove:n=>records.delete(n)
+  };
+  return {dir,cfg:{job,folderId:'test-only-folder',state,spool},remote,records,handles};
+}
+
+test('a bad remote copy blocks rotation, only matching records may be trashed',t=>{
+  const {cfg,remote,records}=fixture(t);
+  const ledger={job,folderId:cfg.folderId,files:{}};
+  const now=Date.now(),data=Buffer.from('age-encryption.org/v1\ntest-only');
+  const old=Array.from({length:90},(_,i)=>file(now-(i+1)*day));
+  for(const n of old) {
+    const id=randomBytes(4).toString('hex');
+    records.set(n,{data,id});
+    ledger.files[n]={sha256:sha(data),id};
+  }
+  records.get(old[18]).id='replacement';
+  const other=file(now-120*day);
+  records.set(other,{id:'never-tracked',data});
+  records.set('unrelated.txt',{id:'unrelated',data});
+  writeFileSync(join(cfg.state,'ledger.json'),JSON.stringify(ledger));
+  const info={name:file(now),sha256:sha(data)};
+  writeFileSync(join(cfg.spool,'snapshot.age'),data);
+  writeFileSync(join(cfg.spool,'sealed.json'),JSON.stringify(info));
+  assert.throws(()=>upload(cfg,{...remote,get:(_,p)=>writeFileSync(p,'bad')}),/checksum/);
+  assert.equal(records.size,93);
+  assert.equal(readdirSync(cfg.state).length,1);
+  assert.throws(()=>upload(cfg,remote),/collision/);
+  records.delete(info.name);
+  upload(cfg,remote);
+  assert.ok(records.size<30);
+  for(const name of ['unrelated.txt',other,old[18],info.name]) assert.ok(records.has(name));
+  assert.throws(()=>upload(cfg,{...remote,list:()=>[...remote.list(),remote.list()[0]]}),/ambiguous/);
+});
+
+test('live WAL to encrypted remote, isolated monthly restore and cleanup',
+  {skip:!process.env.TEST_AGE}, async t=>{
+  const {dir,cfg,remote,records,handles}=fixture(t);
+  const live=join(dir,'live'), key=join(dir,'demo.key');
+  cfg.identity=key;
+  const exec=args=>execFileSync('age-keygen',args,{stdio:['ignore','pipe','pipe'],encoding:'utf8'}).trim();
+  exec(['-o',key]);
+  cfg.recipient=exec(['-y',key]);
+  const db=openDatabase(join(live,'diary.sqlite'));
+  handles.push(db);
+  const password=randomBytes(24).toString('hex');
+  await setPassword(db,password);
+  db.prepare('INSERT INTO entries(day,meal,foodId,snapshot,amount,unit) VALUES(?,?,?,?,?,?)')
+    .run('2025-01-01','Lunch','f123','synthetic meal',47,0);
+  const prior=process.env.DODIET_DATA;
+  try { process.env.DODIET_DATA=live;seal(cfg); }
+  finally { if(prior===undefined) delete process.env.DODIET_DATA;else process.env.DODIET_DATA=prior; }
+  upload(cfg,remote);
+  assert.equal(records.size,1);
+  const [name,stored]=[...records][0];
+  assert.ok(!stored.data.includes('synthetic meal'));
+  assert.equal(recover(cfg,{monthly:true},remote),'restore verified');
+  assert.equal(recover(cfg,{monthly:true},{...remote,list:()=>assert.fail()}),'already checked');
+  const receipt=json(join(cfg.state,'last-restore.json'));
+  assert.equal(receipt.hash,json(join(cfg.state,'last-success.json')).hash);
+  assert.ok(!readdirSync(cfg.state).some(x=>x.startsWith('.dodiet-')));
+  const dest=join(dir,'recovered');
+  recover(cfg,{name,destination:dest},remote);
+  assert.throws(()=>recover(cfg,{name,destination:live},remote),/destination/);
+  const copy=openDatabase(join(dest,'diary.sqlite'));
+  handles.push(copy);
+  assert.ok(await verify(owner(copy),password));
+  assert.deepEqual(copy.prepare('SELECT * FROM entries').all(),db.prepare('SELECT * FROM entries').all());
+  copy.close();
+  stored.data[stored.data.length-1]^=1;
+  assert.throws(()=>recover(cfg,{},remote),/decrypt/);
+  assert.ok(!readdirSync(cfg.state).some(x=>x.startsWith('.dodiet-')));
+  assert.equal(db.prepare('SELECT count(*) AS n FROM entries').get().n,1);
+});

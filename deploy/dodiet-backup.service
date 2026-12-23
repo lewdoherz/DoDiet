@@ -1,0 +1,34 @@
+[Unit]
+Description=Upload and verify the encrypted DoDiet archive in Google Drive
+Wants=network-online.target
+Requires=dodiet-snapshot.service
+After=network-online.target dodiet-snapshot.service
+StartLimitIntervalSec=6h
+StartLimitBurst=5
+
+[Service]
+Type=oneshot
+User=dodiet-backup
+Group=dodiet-backup
+WorkingDirectory=/opt/dodiet-backup
+Environment=PATH=/opt/dodiet-backup/bin:/usr/bin:/bin
+StateDirectory=dodiet-backup
+StateDirectoryMode=0700
+ExecStart=/opt/dodiet-node/bin/node scripts/drive-backup.js upload /var/lib/dodiet-backup/job.json
+InaccessiblePaths=/var/lib/dodiet
+ReadOnlyPaths=/run/dodiet-sealed
+RestrictAddressFamilies=AF_UNIX AF_INET AF_INET6 AF_NETLINK
+Restart=on-failure
+RestartSec=30min
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=yes
+PrivateDevices=yes
+ProtectControlGroups=yes
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+RestrictSUIDSGID=yes
+CapabilityBoundingSet=
+UMask=0077
+TimeoutStartSec=30min

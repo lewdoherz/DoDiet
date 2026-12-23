@@ -1,0 +1,30 @@
+[Unit]
+Description=Encrypt an online DoDiet SQLite snapshot
+
+[Service]
+Type=oneshot
+User=dodiet
+Group=dodiet-backup
+WorkingDirectory=/opt/dodiet-backup
+Environment=DODIET_DATA=/var/lib/dodiet
+Environment=PATH=/opt/dodiet-backup/bin:/usr/bin:/bin
+RuntimeDirectory=dodiet-sealed
+RuntimeDirectoryMode=0750
+RuntimeDirectoryPreserve=yes
+ExecStart=/opt/dodiet-node/bin/node scripts/drive-backup.js seal /etc/dodiet-seal.json
+ReadWritePaths=/var/lib/dodiet
+InaccessiblePaths=/var/lib/dodiet-backup
+PrivateNetwork=yes
+RestrictAddressFamilies=AF_UNIX
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=yes
+PrivateDevices=yes
+ProtectControlGroups=yes
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+RestrictSUIDSGID=yes
+CapabilityBoundingSet=
+UMask=0077
+TimeoutStartSec=30min

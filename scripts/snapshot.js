@@ -1,6 +1,7 @@
 import { DatabaseSync } from 'node:sqlite';
 import { spawnSync } from 'node:child_process';
-import { closeSync, constants, copyFileSync, existsSync, fsyncSync, mkdirSync, mkdtempSync, openSync, rmdirSync, unlinkSync } from 'node:fs';
+import { createHash } from 'node:crypto';
+import { closeSync, constants, copyFileSync, existsSync, fsyncSync, mkdirSync, mkdtempSync, openSync, readFileSync, rmdirSync, unlinkSync, writeFileSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
 import { databasePath, owner } from '../lib/db.js';
 
@@ -42,6 +43,13 @@ function backup() {
       } finally {
         closeSync(fd);
         if (!complete) unlinkSync(output);
+      }
+      // Optional local receipt for comparing a restore with this exact WAL snapshot.
+      // Keep it separate from the encrypted file and never send it to Drive.
+      if (process.env.DODIET_SNAPSHOT_RECEIPT) {
+        writeFileSync(process.env.DODIET_SNAPSHOT_RECEIPT,
+          createHash('sha256').update(readFileSync(temp)).digest('hex'),
+          {flag:'wx',mode:0o600});
       }
     } else copyFileSync(temp, output, constants.COPYFILE_EXCL);
   } finally {

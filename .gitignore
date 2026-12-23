@@ -20,6 +20,13 @@ private/
 *.bak
 *.sqlite*
 *.age
+*.agekey
+rclone.conf*
+client_secret_*.json
+last-restore.json
+last-success.json
+sealed.json
+ledger.json
 *.env
 *.key
 *.log
