@@ -1,0 +1,72 @@
+import { DatabaseSync } from 'node:sqlite';
+import { spawnSync } from 'node:child_process';
+import { closeSync, constants, copyFileSync, existsSync, fsyncSync, mkdirSync, mkdtempSync, openSync, rmdirSync, unlinkSync } from 'node:fs';
+import { dirname, join, resolve } from 'node:path';
+import { databasePath, owner } from '../lib/db.js';
+
+process.umask(0o077);
+const [action, file, recipient] = process.argv.slice(2);
+const output = resolve(file || '.');
+const dataDir = dirname(databasePath);
+function check(db) {
+  if (db.prepare('PRAGMA integrity_check').get().integrity_check !== 'ok'
+    || db.prepare('PRAGMA user_version').get().user_version !== 1 || !owner(db))
+    throw new Error('Not a complete DoDiet v1 database.');
+  for (const table of ['foods','entries','targets']) db.prepare('SELECT * FROM ' + table + ' LIMIT 1').get();
+}
+function validate(path) {
+  const db = new DatabaseSync(path, {readOnly:true});
+  try { check(db); } finally { db.close(); }
+}
+function backup() {
+  if (existsSync(output)) throw new Error('Output path already exists. Choose a new name.');
+  if (recipient && (!recipient.startsWith('age1') || !file.endsWith('.age')))
+    throw new Error('Supply a public age recipient and a .age filename.');
+  if (!recipient && !file.endsWith('.sqlite')) throw new Error('Use .sqlite for a plaintext snapshot.');
+  const db = new DatabaseSync(databasePath, {readOnly:true, timeout:5000});
+  const folder = mkdtempSync(join(dataDir, '.backup-'));
+  const temp = join(folder, 'snapshot.sqlite');
+  try {
+    // A consistent standalone snapshot, including committed data from the WAL.
+    db.prepare('VACUUM INTO ?').run(temp);
+    validate(temp);
+    if (recipient) {
+      const fd = openSync(output, 'wx', 0o600);
+      let complete = false;
+      try {
+        const result = spawnSync('age', ['-r', recipient, temp], {stdio:['ignore',fd,'inherit'],windowsHide:true});
+        if (result.error) throw result.error;
+        if (result.status !== 0) throw new Error('age encryption failed.');
+        fsyncSync(fd);
+        complete = true;
+      } finally {
+        closeSync(fd);
+        if (!complete) unlinkSync(output);
+      }
+    } else copyFileSync(temp, output, constants.COPYFILE_EXCL);
+  } finally {
+    db.close();
+    for (const suffix of ['','-wal','-shm','-journal']) if (existsSync(temp + suffix)) unlinkSync(temp + suffix);
+    rmdirSync(folder);
+  }
+  console.log(recipient ? 'Encrypted backup written.' : 'Plaintext snapshot written. Keep it private.');
+}
+function restore() {
+  if (['','-wal','-shm','-journal'].some(ext => existsSync(databasePath + ext)))
+    throw new Error('Restore requires a fresh data directory. Existing diary left untouched.');
+  if (['-wal','-shm','-journal'].some(ext => existsSync(output + ext)))
+    throw new Error('Restore only from a standalone snapshot.');
+  validate(output);
+  mkdirSync(dataDir, {recursive:true,mode:0o700});
+  copyFileSync(output, databasePath, constants.COPYFILE_EXCL);
+  validate(databasePath);
+  console.log('Restored and checked the diary. Use the password valid at backup time.');
+}
+try {
+  if (file && action === 'backup') backup();
+  else if (file && action === 'restore' && !recipient) restore();
+  else throw new Error('Usage: node scripts/snapshot.js backup FILE.sqlite | backup FILE.age RECIPIENT | restore FILE.sqlite');
+} catch (err) {
+  console.error(err.message);
+  process.exitCode = 1;
+}

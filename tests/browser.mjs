@@ -1,0 +1,136 @@
+// Optional browser test. Uses an isolated, in-memory diary.
+import { randomBytes } from 'node:crypto';
+import { once } from 'node:events';
+import { mkdirSync } from 'node:fs';
+import assert from 'node:assert/strict';
+import { createApp } from '../server.js';
+import { openDatabase } from '../lib/db.js';
+
+const { chromium } = await import(process.env.DODIET_PLAYWRIGHT || 'playwright-core');
+const browser = await chromium.launch({executablePath:process.env.DODIET_CHROME});
+const db = openDatabase(':memory:');
+const server = createApp(db).listen(0, '127.0.0.1');
+await once(server, 'listening');
+const url = 'http://127.0.0.1:' + server.address().port;
+const password = randomBytes(20).toString('hex');
+const errors = [];
+const preview = process.env.DODIET_SCREENSHOTS;
+if (preview) mkdirSync(preview,{recursive:true});
+async function screen(page,name) {
+  await page.evaluate(() => document.fonts.ready);
+  await page.mouse.move(1,1);
+  assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth),true);
+  if (preview) await page.screenshot({path:preview + '/' + name + '.png', animations:'disabled', fullPage:page.viewportSize().width > 760});
+}
+async function device(width, height, mobile=false) {
+  const page = await browser.newPage({viewport:{width,height},isMobile:mobile,hasTouch:mobile,colorScheme:mobile?'dark':'light'});
+  page.on('pageerror',e=>errors.push(e.message));
+  page.on('console',m=>{ if(m.type()==='error') errors.push(m.text()); });
+  page.setDefaultTimeout(5500);
+  await page.goto(url);
+  return page;
+}
+const button = (page,name) => page.getByRole('button',{name,exact:true});
+const click = (page,name) => button(page,name).click();
+const field = (page,name) => page.locator('[name="'+name+'"]');
+const tab = (page,name) => page.getByRole('link',{name,exact:true}).click();
+const added = page => page.locator('#modal').waitFor({state:'hidden'});
+const seen = (page,text) => page.getByText(text,{exact:true}).filter({visible:true}).first().waitFor();
+async function log(page, meal, term, food, grams) {
+  await click(page,'Add food to ' + meal);
+  await page.getByRole('searchbox').fill(term);
+  await page.locator('[data-index]').getByText(food,{exact:true}).first().click();
+  await field(page,'amount').fill(String(grams));
+  await click(page,'Add to diary');
+  await added(page);
+  await button(page,'Edit '+food).waitFor();
+}
+try {
+  const desktop = await device(1440,930);
+  await seen(desktop,'Set up your diary');
+  await screen(desktop, 'setup');
+  await field(desktop,'password').fill(password);
+  await field(desktop,'confirm').fill(password);
+  await click(desktop,'Create diary');
+  await seen(desktop,'Food diary');
+  await screen(desktop,'empty');
+  await log(desktop,'Breakfast','banana','Banana',118);
+  await log(desktop,'Breakfast','oats','Rolled oats, dry',65);
+  await log(desktop,'Lunch','chicken breast','Chicken breast, roasted',180);
+  await log(desktop,'Lunch','rice','White rice, cooked',210);
+  await seen(desktop,'1,079');
+  await desktop.waitForTimeout(2900);
+  await screen(desktop,'desktop');
+  const phone = await device(390,844,true);
+  await field(phone,'password').fill(password);
+  await click(phone,'Sign in');
+  await seen(phone,'1,079');
+  await screen(phone,'phone');
+  await phone.emulateMedia({colorScheme:'light'});
+  await screen(phone,'phone-light');
+  await phone.emulateMedia({colorScheme:'dark'});
+  await click(phone,'Add food');
+  await seen(phone,'Suggested foods');
+  await click(phone,'Close');
+  await click(phone,'Edit Banana');
+  await field(phone,'unit').selectOption({label:'medium (7" to 7-7/8" long) (118 g)'});
+  await field(phone,'amount').fill('1.5');
+  await field(phone,'meal').selectOption('Snacks');
+  await screen(phone,'edit');
+  await click(phone,'Save changes');
+  await seen(phone,'1,026');
+  await click(phone,'Add food to Dinner');
+  await click(phone,'Create custom food');
+  for(const [key,value] of Object.entries({name:'Home stew',base:300,kcal:456,protein:32,carbs:40,fat:18})) await field(phone,key).fill(String(value));
+  await click(phone,'Save & choose portion');
+  await field(phone,'amount').fill('0.5');
+  await click(phone,'Add to diary');
+  await seen(phone,'798');
+  await desktop.reload();
+  await seen(desktop,'798');
+  await tab(phone,'Targets');
+  await field(phone,'kcal').fill('2100');
+  await click(phone,'Save targets');
+  await seen(phone,'898');
+  await tab(phone,'Trends');
+  await seen(phone,'1,202 kcal');
+  await click(phone,'30 days');
+  await phone.getByText('1 of 30 days logged.',{exact:false}).waitFor();
+  await phone.getByLabel('Metric').selectOption('protein');
+  await phone.locator('svg.chart.protein').waitFor();
+  await screen(phone,'trends');
+  await tab(phone,'Foods');
+  await click(phone,'My foods');
+  await click(phone,'Edit Home stew');
+  await field(phone,'kcal').fill('500');
+  await click(phone,'Save food');
+  await seen(phone,'Custom · 500 kcal per 300 g');
+  await tab(phone,'Diary');
+  await seen(phone,'898');
+  await click(phone,'Edit Home stew');
+  await click(phone,'Delete');
+  await click(phone,'Delete entry');
+  await seen(phone,'1,126');
+  await click(phone,'Previous day');
+  await phone.locator('.remaining strong').filter({hasText:'2,100'}).waitFor();
+  await phone.locator('.entry').waitFor({state:'detached'});
+  await click(phone,'Today');
+  await seen(phone,'1,126');
+  await phone.setViewportSize({width:320,height:650});
+  await screen(phone,'narrow');
+  await click(phone,'Account');
+  await click(phone,'Sign out');
+  await seen(phone,'Welcome back');
+  await phone.reload();
+  await seen(phone,'Welcome back');
+  assert.deepEqual(errors,[]);
+  console.log('Passed desktop and phone workflows, two independent sessions and 320px layout.');
+} catch (err) {
+  console.error(errors);
+  for (const ctx of browser.contexts()) for (const p of ctx.pages()) console.error((await p.locator('body').innerText()).slice(-950));
+  throw err;
+} finally {
+  await browser.close();
+  server.close();
+  db.close();
+}

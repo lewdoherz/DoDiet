@@ -1,0 +1,33 @@
+[Unit]
+Description=DoDiet private food diary
+After=network.target
+
+[Service]
+Type=simple
+User=dodiet
+Group=dodiet
+WorkingDirectory=/opt/dodiet
+Environment=NODE_ENV=production
+Environment=DODIET_DATA=/var/lib/dodiet
+Environment=PORT=3187
+EnvironmentFile=/etc/dodiet.env
+ExecStart=/opt/dodiet-node/bin/node /opt/dodiet/server.js
+Restart=on-failure
+RestartSec=5
+StateDirectory=dodiet
+StateDirectoryMode=0700
+UMask=0077
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectSystem=strict
+ProtectHome=true
+PrivateDevices=true
+ProtectKernelTunables=true
+ProtectKernelModules=true
+ProtectControlGroups=true
+RestrictSUIDSGID=true
+CapabilityBoundingSet=
+RestrictAddressFamilies=AF_UNIX AF_INET AF_INET6
+
+[Install]
+WantedBy=multi-user.target
