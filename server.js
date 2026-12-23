@@ -8,16 +8,16 @@ import { productLookup } from './lib/products.js';
 
 const types = { html:'text/html', js:'text/javascript', css:'text/css', svg:'image/svg+xml', woff2:'font/woff2', txt:'text/plain', png:'image/png', webmanifest:'application/manifest+json' };
 const assets = new Map(['index.html','style.css','app.js','shared.js','icons.svg','mark.svg','dm-sans.woff2','dm-sans-license.txt','lucide-license.txt',
-  'manifest.webmanifest','sw.js','icon-192.png','icon-512.png','scanner.js','zxing.js','zxing-license.txt']
+  'manifest.webmanifest','sw.js','icon-192.png','icon-512.png','scanner.js','zxing.js','zxing-license.txt','planner.js','profile.js']
   .map(name => ['/' + name, { type: types[name.split('.').pop()], bytes: readFileSync(new URL('public/' + name, import.meta.url)) }]));
 
-async function body(req) {
+async function body(req, limit = 8192) {
   if (req.headers['content-type']?.split(';')[0] !== 'application/json') throw new Problem(415, 'JSON required.');
   let size = 0;
   const chunks = [];
   for await (const bytes of req) {
     size += bytes.length;
-    if (size > 8192) throw new Problem(413, 'Request too large.');
+    if (size > limit) throw new Problem(413, 'Request too large.');
     chunks.push(bytes);
   }
   try {
@@ -91,7 +91,8 @@ export function createApp(db, { origin, production = false, products = productLo
         } finally { signingIn = false; }
       }
       if (!sessions.has(token)) throw new Problem(401, 'Sign in again to continue.');
-      const data = method === 'GET' ? null : await body(req);
+      const batch = /^\/api\/(?:recipes|repeats|copy)(\/\d+)?$/.test(path);
+      const data = method === 'GET' ? null : await body(req, batch ? 32768 : 8192);
       if (!sessions.has(token) || sessions.get(token) <= Date.now()) throw new Problem(401, 'Session expired.');
       if (method === 'POST' && path === '/api/logout') {
         sessions.delete(token);

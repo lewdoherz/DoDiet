@@ -6,6 +6,7 @@ import { execFileSync } from 'node:child_process';
 import { join } from 'node:path';
 import { tmpdir } from 'node:os';
 import { openDatabase, setPassword, owner, verify } from '../lib/db.js';
+import { diary } from '../lib/diary.js';
 import { archiveName, archiveTime, retention, seal, upload, recover } from '../scripts/drive-backup.js';
 
 const job='1234567890abcdef', day=86400000;
@@ -100,8 +101,13 @@ test('live WAL to encrypted remote, isolated monthly restore and cleanup',
   db.exec(`INSERT INTO foods(name,base,kcal,protein,carbs,fat,micros,barcode)
     VALUES('Encrypted test',50,160,12,10,8,'{"b12":0.85}','012345678905');
     UPDATE targets SET micros='{"calcium":900}'`);
-  db.prepare('INSERT INTO entries(day,meal,foodId,snapshot,amount,unit) VALUES(?,?,?,?,?,?)')
-    .run('2025-01-01','Lunch','f123','synthetic meal',47,0);
+  const run=(path,body,method='POST')=>diary(db,method,new URL('/api/'+path,'http://local'),body);
+  const recipe=run('recipes',{name:'synthetic meal',yieldG:100,servings:2,items:[{foodId:'c1',foodRevision:1,amount:2,unit:1}]});
+  run('profile',{revision:0,units:'metric',age:30,height:180,weight:80,sex:'male',activity:2},'PUT');
+  run('repeats',{name:'Lunch break',start:'2025-01-01',meal:'Lunch',weekdays:[3],active:true,
+    items:[{foodId:recipe.id,foodRevision:recipe.revision,amount:47,unit:0}]});
+  run('repeats/1/decide',{day:'2025-01-01',action:'log',revision:1});
+  run('copy',{from:'2025-01-01',day:'2025-01-02',meal:'Dinner',sourceMeal:'Lunch',items:[{entryId:1,entryRevision:1}]});
   const prior=process.env.DODIET_DATA;
   try { process.env.DODIET_DATA=live;seal(cfg); }
   finally { if(prior===undefined) delete process.env.DODIET_DATA;else process.env.DODIET_DATA=prior; }
@@ -122,10 +128,11 @@ test('live WAL to encrypted remote, isolated monthly restore and cleanup',
   assert.ok(await verify(owner(copy),password));
   assert.deepEqual(copy.prepare('SELECT barcode,gtin,micros FROM foods').get(),db.prepare('SELECT barcode,gtin,micros FROM foods').get());
   assert.equal(copy.prepare('SELECT micros FROM targets').get().micros,'{"calcium":900}');
-  assert.deepEqual(copy.prepare('SELECT * FROM entries').all(),db.prepare('SELECT * FROM entries').all());
+  for(const table of ['entries','profile','recipes','repeats','decisions','copies'])
+    assert.deepEqual(copy.prepare('SELECT * FROM '+table).all(),db.prepare('SELECT * FROM '+table).all());
   copy.close();
   stored.data[stored.data.length-1]^=1;
   assert.throws(()=>recover(cfg,{},remote),/decrypt/);
   assert.ok(!readdirSync(cfg.state).some(x=>x.startsWith('.dodiet-')));
-  assert.equal(db.prepare('SELECT count(*) AS n FROM entries').get().n,1);
+  assert.equal(db.prepare('SELECT count(*) AS n FROM entries').get().n,2);
 });

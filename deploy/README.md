@@ -28,8 +28,8 @@ Node 24 Linux binaries are available for both **x86_64 â†’ x64** and **aarch64 â
 Build a release archive from a clean checkout with GNU tar using this explicit file list. Do not upload a development directory, personal data or test tooling.
 
 ```sh
-tar --mode='u=rwX,go=rX' --owner=0 --group=0 -czf dodiet-0.1.0.tar.gz package.json server.js README.md lib public scripts deploy tests
-tar -tzf dodiet-0.1.0.tar.gz
+tar --mode='u=rwX,go=rX' --owner=0 --group=0 -czf dodiet-0.3.0.tar.gz package.json server.js README.md lib public scripts deploy tests
+tar -tzf dodiet-0.3.0.tar.gz
 ```
 
 Use SCP to the approved SSH alias, and verify SHA-256 on the destination against the laptop. The examples use `diary-vps` as a placeholder. The following server commands assume a **new installation** and unoccupied service, user and directory names. For an update, stage a new release separately, make and verify a backup first, stop the service for the switch and retain the previous version for rollback. Never overwrite the data directory with a release.
@@ -39,7 +39,7 @@ Install a verified Node archive in a dedicated directory or change the unit and 
 ```sh
 sudo install -d -m 0755 /opt/dodiet-node /opt/dodiet
 sudo tar --no-same-owner --strip-components=1 -xJf "$NODE_ARCHIVE" -C /opt/dodiet-node
-sudo tar --no-same-owner --no-same-permissions -xzf dodiet-0.1.0.tar.gz -C /opt/dodiet
+sudo tar --no-same-owner --no-same-permissions -xzf dodiet-0.3.0.tar.gz -C /opt/dodiet
 sudo chmod -R go-w /opt/dodiet /opt/dodiet-node
 sudo useradd --system --user-group --home-dir /var/lib/dodiet --shell "$(command -v nologin)" dodiet
 sudo install -d -m 0700 -o dodiet -g dodiet /var/lib/dodiet

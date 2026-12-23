@@ -230,6 +230,51 @@ fieldset label{display:flex;flex-direction:column;justify-content:space-between;
 .lookup [role=status]:empty{display:none}
 .label-note p{color:var(--ink);margin-top:7px}
 #modal-title:focus{outline:none}
+.plan-actions{display:flex;gap:8px;min-width:0}
+.plan-actions button{flex:1;min-height:44px;color:var(--deep);background:var(--mint);padding:6px 8px;font-size:14px}
+.plan-actions button:hover,.due:hover,.lookup-item button:hover,.rule-list button:hover{background:var(--soft)}
+.library-actions{max-width:820px;margin:0 auto 16px}
+.plan-name{min-width:0;flex:1;display:block;text-align:left;overflow-wrap:anywhere}
+.plan-name small{display:block;margin-top:3px}
+.due{display:flex;color:var(--deep);background:var(--mint);font-size:14px;gap:10px;width:100%;margin-bottom:12px;padding:11px 14px}
+.due small{color:var(--ink);font-size:12px}
+.plan-editor,.repeat-manager,.review-plan,.copy-plan,.profile-editor,.ratios{display:grid;grid-template-columns:minmax(0,1fr);gap:14px}
+.repeat-manager p,.plan-editor p,.lookup-item,.plan-total{font-size:14px}
+.rule-list button,.lookup-item button,.plan-list>div,.plan-list label{display:flex;gap:12px;width:100%;align-items:center;border-top:1px solid var(--border);padding:12px 2px;border-radius:0}
+.rule-list button:first-child,.plan-list>:first-child{border-top:0}
+.plan-list label,.active-check{cursor:pointer}
+.active-check{display:flex;gap:10px;align-items:center;min-height:40px}
+input[type=checkbox]{width:19px;height:19px;min-height:auto;margin:0;flex-shrink:0;accent-color:var(--brand);cursor:pointer}
+.weekdays{margin:0}
+.weekdays div,.ratio-fields{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:5px}
+.weekdays label{position:relative}
+.weekdays input{position:absolute;inset:0;opacity:0;width:100%;height:100%}
+.weekdays span{display:grid;place-items:center;background:var(--soft);min-height:42px;border-radius:10px;color:var(--muted);font-size:13px}
+.weekdays input:checked+span{background:var(--mint);color:var(--deep);box-shadow:inset 0 0 0 1px var(--brand)}
+.weekdays input:focus-visible+span{outline:2px solid var(--brand)}
+.plan-editor .row{gap:6px}
+.plan-editor section h3{color:var(--ink);text-transform:none;font-size:16px;letter-spacing:normal}
+.add-item{min-height:42px;font-size:14px;color:var(--brand);white-space:nowrap}
+.lookup-item [role=status]{margin:8px 0;max-height:min(300px,35dvh);overflow:auto;overscroll-behavior:contain}
+.lookup-item [role=status] button{padding:9px 4px}
+.builder-item{padding-bottom:12px;border-top:1px solid var(--border)}
+.builder-item b{overflow-wrap:anywhere;font-size:14px}
+.builder-item button{width:38px;min-height:38px;flex-shrink:0;color:var(--muted)}
+.builder-item input,.builder-item select{margin:0;min-height:42px;padding-block:7px}
+.builder-item .portion-fields{grid-template-columns:minmax(0,1fr) minmax(0,1.45fr)}
+.preview-plan .row{margin-bottom:8px}
+.preview-plan details{margin-top:12px}
+.plan-total{color:var(--deep)}
+.overlap{background:var(--soft);padding:10px 14px;border-radius:10px;overflow-wrap:anywhere;color:var(--ink)}
+.plan-list label:has(:disabled){color:var(--muted);cursor:default}
+.plan-list:has(label){max-height:34dvh;overflow:auto}
+.energy-preview,.pending-targets{border-radius:12px;padding:14px 16px;background:var(--mint);font-size:14px;color:var(--deep)}
+.energy-preview>div{display:flex;align-items:center;justify-content:space-between;gap:8px}
+.energy-preview>div+div,.energy-preview>div+small{margin-top:8px}
+.energy-preview small{display:block;line-height:1.5;color:var(--ink)}
+.profile-editor details p{margin-top:10px}
+.ratio-fields{grid-template-columns:repeat(3,minmax(0,1fr));gap:10px}
+.plan-editor small,.profile-editor small,.ratios small{line-height:1.5}
 @media(max-width:940px){
   .wrap{padding-inline:24px}
   .dashboard{grid-template-columns:minmax(0,1fr) 310px;gap:16px}
@@ -318,6 +363,16 @@ fieldset label{display:flex;flex-direction:column;justify-content:space-between;
   .axis span{font-size:11px}
 }
 @media(max-width:380px){
+  .plan-actions button{padding-inline:4px;font-size:12px;gap:5px}
+  .weekdays div{gap:3px}
+  .weekdays span{font-size:11px}
+  .ratio-fields label,.plan-editor label,.profile-editor label{font-size:12px}
+  .ratio-fields{gap:5px}
+  .food-tabs{gap:1px;width:100%;justify-content:space-between}
+  .food-tabs button{padding-inline:5px;font-size:12px}
+  .plan-editor input,.plan-editor select,.copy-plan input,.copy-plan select,.profile-editor input,.profile-editor select{padding-inline:6px}
+  .energy-preview{padding:12px;font-size:13px}
+  .builder-item .portion-fields{gap:7px}
   .open-micros{font-size:13px;gap:4px}
   .open-micros span{font-size:11px}
   .open-micros .icon:first-child{display:none}

@@ -1,5 +1,7 @@
 import { meals, labels, nutrients, micro, microKeys, groups, barcode, shift, monday, validDay, portion, sum } from './shared.js';
 import { scanCamera } from './scanner.js';
+import { planner } from './planner.js';
+import { profileTools } from './profile.js';
 
 const $ = (selector, root = document) => root.querySelector(selector);
 const app = $('#app');
@@ -23,6 +25,12 @@ const errorArea = '<div role="alert" class="error"></div>';
 const pages = { diary: ['Diary','book-open'], foods: ['Foods','apple'], trends: ['Trends','chart-no-axes-column'], targets: ['Targets','target'] };
 let date = today(), lastToday = date, page, signedIn = false, renderId = 0, toastTimer;
 let trendDays = 7, metric = 'kcal';
+const tools = { $, modal, esc, icon, fmt, display, dateText, today, errorArea, notify, showError, api, render,
+  openModal, submitForm, confirmDelete, defaultMeal, portionText, microRows, logForm, day:()=>date,
+  recipes:()=>{library={q:'',filter:'recipes'};return render();},
+  diary:day=>{date=day;if(page==='diary')return render();location.hash='diary';} };
+const plans=planner(tools);
+const profile=profileTools(tools);
 if ('serviceWorker' in navigator) {
   navigator.serviceWorker.register('/sw.js').catch(() => {
     console.warn('DoDiet installation support is unavailable in this browser.');
@@ -53,6 +61,7 @@ function auth(setup) {
   renderId++;
   modal.close();
   modal.innerHTML = '';
+  library = {q:'',filter:'all'};
   document.title = 'DoDiet';
   app.innerHTML = `<main class="login"><section class="card">
     ${logo}
@@ -186,7 +195,7 @@ function summary({totals, targets}) {
         <progress aria-label="${labels[key]}" max="${targets[key]}" value="${totals[key]}"></progress></div>`).join('')}
     </div></div>
     <button class="open-micros" aria-label="Vitamins and minerals">${icon('levels',18)}
-      Vitamins &amp; minerals <span>${Object.keys(totals.micros).length} of ${microKeys.length} reported</span>${icon('chevron-right',17)}</button>
+      Vitamins &amp; minerals <span>${Object.keys(totals.micros).length} of ${microKeys.length} ${totals.partial?'· partial':'reported'}</span>${icon('chevron-right',17)}</button>
   </aside>`;
 }
 function portionText(entry) {
@@ -226,7 +235,7 @@ function renderDiary(main, data) {
     <button data-day="${shift(date,7)}" aria-label="Next week">${icon('chevron-right')}</button>
     </section>
     <div class="dashboard">${summary(data)}
-    <div class="meals">${meals.map((name,i) => {
+    <div class="meals">${plans.actions(false)}${meals.map((name,i) => {
       const entries = data.entries.filter(e => e.meal === name);
       return `<section class="meal card">
         <div class="meal-header">
@@ -234,6 +243,7 @@ function renderDiary(main, data) {
           <div><h2>${name}</h2><span class="muted">${display(sum(entries).kcal, 'kcal')}</span></div>
           <button data-add="${name}" aria-label="Add food to ${name}" title="Add food to ${name}">${icon('plus',22)}</button>
         </div>
+        ${plans.dueRows(data.due,name)}
         ${entries.map(e => `<button class="entry" data-entry="${e.id}" aria-label="Edit ${esc(e.food.name)}">
           <span><b>${esc(e.food.name)}</b><small>${esc(portionText(e))}</small></span>
           <span>${display(portion(e.food,e.amount,e.unit).kcal,'kcal')}</span>${icon('pencil',16)}</button>`).join('')}
@@ -241,6 +251,7 @@ function renderDiary(main, data) {
     }).join('')}</div>
     </div>`;
   $('#today').onclick = () => selectDate(today());
+  plans.bind(main,data);
   $('#add').onclick = () => foodPicker(defaultMeal());
   $('.open-micros').onclick = () => showMicros(data);
   main.querySelectorAll('[data-day]').forEach(b => b.onclick = () => selectDate(b.dataset.day));
@@ -304,7 +315,7 @@ function confirmDelete(label, details, path, revision, back) {
 const searchBox = () => `<div class="food-search"><div class="search-field">${icon('search',20)}
   <input type="search" aria-label="Search foods" placeholder="Search foods…" maxlength="100"></div>
   <button class="scan-launch" aria-label="Scan barcode" title="Scan or enter a barcode">${icon('barcode',22)} Scan</button></div>
-  <div class="tabs">${[['all','All foods'],['recent','Recent'],['custom','My foods']].map(([key,label]) =>
+  <div class="tabs food-tabs">${[['all','All foods'],['recent','Recent'],['custom','My foods'],['recipes','Recipes']].map(([key,label]) =>
     `<button data-filter="${key}">${label}</button>`).join('')}</div>
   <div class="results" aria-live="polite"></div>`;
 let library = { q:'', filter:'all' };
@@ -317,21 +328,27 @@ function bindSearch(root, state, meal) {
   let request = 0, timer;
   async function update() {
     const seq = ++request;
+    if (meal) $('.new-food',root).innerHTML=icon('plus',18)+(state.filter==='recipes'?' New recipe':' Create custom food');
     tabs.forEach(b => b.setAttribute('aria-pressed',String(b.dataset.filter === state.filter)));
     const params = new URLSearchParams(state);
     try {
       const list = await api('foods?' + params);
       if (seq !== request || !results.isConnected) return;
-      const heading = state.q ? 'Search results' : { recent:'Recently logged',custom:'Custom foods',all:'Suggested foods' }[state.filter];
+      const heading = state.q ? 'Search results' : { recent:'Recently logged',custom:'Custom foods',recipes:'My recipes',all:'Suggested foods' }[state.filter];
       results.innerHTML = `<h3>${heading}</h3>` + (list.length ? list.map((food,i) =>
         `<div class="food-result"><button data-index="${i}">
-          <span><b>${esc(food.name)}</b><small>${food.source ? 'Open Food Facts · ' : food.revision ? 'Custom · ' : ''}${fmt(food.kcal)} kcal per ${fmt(food.base,2)} ${food.measure || 'g'}</small></span>
+          <span><b>${esc(food.name)}</b><small>${food.recipe ? plans.recipeLabel(food) :
+            `${food.source ? 'Open Food Facts · ' : food.revision ? 'Custom · ' : ''}${fmt(food.kcal)} kcal per ${fmt(food.base,2)} ${food.measure || 'g'}`}</small></span>
           ${icon('chevron-right',18)}</button>
           ${!meal && food.revision ? `<button data-edit="${i}" aria-label="Edit ${esc(food.name)}">${icon('pencil',18)}</button>` : ''}</div>`).join('') :
         `<p>${state.q ? 'No matching foods. Try another name or create a custom food.' :
-          state.filter === 'recent' ? 'Recently logged foods will appear here.' : 'Create a custom food to save nutrition from a label.'}</p>`);
+          state.filter === 'recent' ? 'Recently logged foods will appear here.' : state.filter === 'recipes' ? 'Choose New recipe in Foods to save your first recipe.' : 'Create a custom food to save nutrition from a label.'}</p>`);
       results.querySelectorAll('[data-index]').forEach(b => b.onclick = () => logForm(list[b.dataset.index], meal || defaultMeal(), null, meal ? () => foodPicker(meal,state) : null));
-      results.querySelectorAll('[data-edit]').forEach(b => b.onclick = () => customForm(list[b.dataset.edit]));
+      results.querySelectorAll('[data-edit]').forEach(b => b.onclick = () => {
+        const food=list[b.dataset.edit];
+        if(food.recipe) plans.editRecipe(food);
+        else customForm(food);
+      });
     } catch (err) { if (seq === request) results.textContent = err.message; }
   }
   input.oninput = () => {
@@ -347,13 +364,16 @@ function bindSearch(root, state, meal) {
 function foodPicker(meal, state = { q:'',filter:'all' }) {
   openModal('Add food', `<div class="picker">
     ${searchBox()}<button class="new-food">${icon('plus',18)} Create custom food</button></div>`);
-  $('.new-food',modal).onclick = () => customForm(null, meal, state);
+  $('.new-food',modal).onclick = () => state.filter==='recipes'
+    ? plans.newRecipe(meal,()=>foodPicker(meal,state)) : customForm(null, meal, state);
   bindSearch($('.picker',modal), state, meal);
 }
 function renderFoods(main) {
   main.innerHTML = `<div class="heading"><h1>Foods</h1><button class="primary" id="create">${icon('plus')} New food</button></div>
+    ${plans.actions(true)}
     <section class="card panel">${searchBox()}<p class="source">USDA FoodData Central, SR Legacy (2018). Packaged data from ${credit()}.</p></section>`;
   $('#create').onclick = () => customForm();
+  plans.bind(main);
   bindSearch($('.panel'), library);
 }
 function nutrientFields(data, targets = false) {
@@ -472,18 +492,18 @@ function showMicros({totals,targets,entries,day}) {
   openModal('Vitamins &amp; minerals',`<div class="micro-detail">
     <div class="row"><strong>${dateText(day,{weekday:'short',month:'short',day:'numeric'})}</strong>
       <a href="#targets">${icon('sliders-horizontal',16)} Edit targets</a></div>
-    <p>${entries.length ? 'Totals include reported amounts only. A fraction shows how many entries reported a value. A dash means no data.' : 'No entries on this day. Log a food to see the amounts it reports.'}</p>
-    ${microRows(totals.micros,totals.reported,entries.length,goals)}
+    <p>${entries.length ? 'A fraction shows how many entries reported a value. Partial means some recipe ingredients lack data. A dash means no data.' : 'No entries on this day. Log a food to see the amounts it reports.'}</p>
+    ${microRows(totals.micros,totals.reported,entries.length,goals,totals.partial)}
   </div>`);
   $('a[href="#targets"]',modal).onclick=()=>{expandGoals=true;modal.close();};
 }
-function microRows(values,counts,total,goals={}) {
+function microRows(values,counts,total,goals={},incomplete={}) {
   return Object.entries(groups).map(([heading,keys])=>`<section class="micro-group"><h3>${heading}</h3>
     ${keys.map(key=>{
       const n=values[key], g=goals[key], partial=counts && n!=null && counts[key]<total;
       const percent=g && n!=null ? Math.round(n/g*100) : null;
       return `<div class="micro-item" data-micro="${key}">
-        <div class="row"><span>${labels[key]}${partial?` <small title="Partial data">${counts[key]}/${total}</small>`:''}</span>
+        <div class="row"><span>${labels[key]}${incomplete[key]?'<small> partial</small>':partial?` <small title="Partial data">${counts[key]}/${total}</small>`:''}</span>
         <strong>${n==null?'<span aria-label="Not reported">—</span>':esc(display(n,key))}${g?` <small>/ ${esc(display(g,key))}</small>`:''}</strong></div>
         ${percent!==null?`<div class="goal-bar"><progress aria-label="${labels[key]} goal" max="${g}" value="${n}"></progress><small>${percent}%</small></div>`:''}</div>`;
     }).join('')}</section>`).join('');
@@ -532,37 +552,44 @@ function customForm(food,meal,state,draft,previous) {
 }
 function logForm(food, meal, entry, back) {
   const measure=food.measure||'g';
-  const defaultUnit = food.revision ? 1 : 0;
+  const defaultUnit = food.revision && food.units.length>1 ? 1 : 0;
   const unit = entry?.unit ?? defaultUnit;
-  const amount = entry?.amount ?? (unit ? 1 : 100);
+  const amount = entry?.amount ?? (unit || food.recipe ? 1 : 100);
   openModal(entry ? 'Edit entry' : 'Log food', `<form>
     <div class="food-title"><h3>${esc(food.name)}</h3>
-    <small>${food.source ? credit(food.source) : food.revision ? 'Custom food' : 'USDA · ' + esc(food.description)}${food.barcode?' · '+esc(food.barcode):''}</small>
-    ${!entry && food.revision?'<button type="button" class="edit-label">Edit label</button>':''}</div>
+    <small>${food.recipe ? plans.recipeLabel(food) : food.source ? credit(food.source) : food.revision ? 'Custom food' : 'USDA · ' + esc(food.description)}${food.barcode?' · '+esc(food.barcode):''}</small>
+    ${!entry && food.revision?`<button type="button" class="edit-label">Edit ${food.recipe?'recipe':'label'}</button>`:''}</div>
     <div class="portion-fields"><label>Amount<input name="amount" type="number" step="any" inputmode="decimal" min="0.001" max="100000" value="${amount}" required></label>
     <label>Unit<select name="unit">${food.units.map(([label, grams],i) =>
-      `<option value="${i}" ${i===unit ? 'selected' : ''}>${i === 0 ? (measure==='ml'?'Milliliters (ml)':'Grams (g)') : esc(label) + ' (' + fmt(grams, 3) + ' '+measure+')'}</option>`).join('')}</select></label></div>
+      `<option value="${i}" ${i===unit ? 'selected' : ''}>${i === 0 ? (measure==='serving'?'Serving':measure==='ml'?'Milliliters (ml)':'Grams (g)') : esc(label) + ' (' + fmt(grams, 3) + ' '+measure+')'}</option>`).join('')}</select></label></div>
     <div><div class="nutrition" aria-live="polite"></div><small class="portion-weight"></small></div>
     <details class="portion-micro"><summary>Vitamins &amp; minerals <small>${Object.keys(food.micros||{}).length} reported</small></summary>
-    <p>${food.micros?'A dash means the value was not reported.':'This earlier entry was saved before micronutrient tracking.'}</p><div class="portion-list"></div></details>
+    <p>${food.recipe?'Partial totals include only ingredients with data. A dash means no data.':food.micros?'A dash means the value was not reported.':'This earlier entry was saved before micronutrient tracking.'}</p><div class="portion-list"></div></details>
     <div class="fields"><label>Meal<select name="meal">${meals.map(m => `<option ${m===meal?'selected':''}>${m}</option>`).join('')}</select></label>
     <label>Date<input type="date" name="day" min="1900-01-01" max="2199-12-31" value="${entry?.day || date}" required></label></div>
     ${errorArea}<div class="actions">${entry ? `<button type="button" class="remove">${icon('trash-2',17)} Delete</button>` : ''}
     <button class="primary">${entry ? 'Save changes' : 'Add to diary'}</button></div></form>`, back);
   const form = $('form',modal);
   const inputs = form.elements;
-  if($('.edit-label',form)) $('.edit-label',form).onclick=()=>customForm(food,inputs.meal.value,null,null,()=>logForm(food,meal,null,back));
+  if($('.edit-label',form)) $('.edit-label',form).onclick=()=>food.recipe
+    ? plans.editRecipe(food,inputs.meal.value,back) : customForm(food,inputs.meal.value,null,null,()=>logForm(food,meal,null,back));
   function update() {
     const n = portion(food, Number(inputs.amount.value), Number(inputs.unit.value));
-    $('.portion-weight',form).textContent = inputs.unit.value === '0' ? '' : 'Portion · ' + fmt(n.grams,3) + ' '+measure;
-    $('.portion-list',form).innerHTML=microRows(n.micros);
+    $('.portion-weight',form).textContent = food.recipe && food.yieldG
+      ? fmt(n.grams,3)+' g · '+fmt(n.grams*food.servings/food.yieldG,3)+' serving'+(n.grams*food.servings/food.yieldG===1?'':'s')
+      : inputs.unit.value === '0' ? '' : 'Portion · ' + fmt(n.grams,3) + ' '+measure;
+    $('.portion-list',form).innerHTML=microRows(n.micros,null,null,{},Object.fromEntries((food.partial||[]).map(k=>[k,true])));
     $('.nutrition',form).innerHTML = nutrients.map(k =>
       `<div><small>${labels[k]}</small><b>${display(n[k],k)}</b></div>`).join('');
   }
   let amountEdited = false;
   inputs.amount.oninput = () => { amountEdited = true; update(); };
   inputs.unit.onchange = () => {
-    if (!amountEdited) inputs.amount.value = inputs.unit.value === '0' ? '100' : '1';
+    if (food.recipe && food.yieldG) {
+      const oldWeight = food.units[Number(inputs.unit.dataset.previous??unit)][1];
+      inputs.amount.value=Number((Number(inputs.amount.value)*oldWeight/food.units[Number(inputs.unit.value)][1]).toFixed(8));
+      inputs.unit.dataset.previous=inputs.unit.value;
+    } else if (!amountEdited) inputs.amount.value = inputs.unit.value === '0' ? '100' : '1';
     update();
   };
   update();
@@ -585,9 +612,10 @@ function renderTargets(main, targets) {
   main.innerHTML = `<div class="heading"><h1>Daily targets</h1></div>
     <section class="card panel"><form><h2>Calories & macronutrients</h2>
       <p>Set your own daily goals. The starting values are examples. Trends use your current targets for all dates.</p>
-      ${nutrientFields(targets,true)}${microFields(targets,true)}${errorArea}
+      ${profile.actions()}${nutrientFields(targets,true)}${microFields(targets,true)}${errorArea}
       <div class="actions"><a href="#diary" class="outline">Back to diary</a><button class="primary">Save targets</button></div>
     </form></section>`;
+  profile.bind($('form',main));
   if(expandGoals) {
     expandGoals=false;
     const group=$('.nutrient-fields',main);
@@ -595,7 +623,7 @@ function renderTargets(main, targets) {
     group.scrollIntoView();
   }
   submitForm($('form', main), async fields => {
-    await api('targets','PUT',valuesFrom(fields));
+    await api('targets','PUT',{...valuesFrom(fields),previous:targets});
     notify('Daily targets saved');
     location.hash = 'diary';
   });
@@ -607,7 +635,7 @@ function renderTrends(main, { days, targets }) {
   const logged = days.filter(d=>d.count);
   const value=d=>isMicro ? d.micros[metric] : d[metric];
   const goal=isMicro ? targets.micros[metric] : targets[metric];
-  const partial=d=>isMicro && value(d)!=null && d.reported[metric]<d.count;
+  const partial=d=>isMicro && value(d)!=null && (d.reported[metric]<d.count || d.partial?.[metric]);
   const known=logged.filter(d=>value(d)!=null);
   const average=known.reduce((s,d)=>s+value(d),0)/known.length;
   const max=Math.max(goal||0, ...days.map(d=>value(d)||0)) * 1.12 || 1;

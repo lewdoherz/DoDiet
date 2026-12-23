@@ -79,7 +79,42 @@ export function sum(entries) {
     for (const [key,n] of Object.entries(part.micros)) {
       values.micros[key] = (values.micros[key] ?? 0) + n;
       values.reported[key] = (values.reported[key] ?? 0) + 1;
+      if (entry.food.partial?.includes(key)) (values.partial ??= {})[key] = true;
     }
   }
   return values;
+}
+
+// A recipe's nutrition describes the full batch. Only a measured yield enables grams.
+export function recipeFood({ id, revision, name, servings, yieldG, items }) {
+  const { reported, partial:incomplete, ...totals } = sum(items);
+  const partial = Object.keys(reported).filter(k => reported[k] < items.length || incomplete?.[k]);
+  return { ...totals, partial, recipe:true, id:'r'+id, revision, name, servings, yieldG,
+    measure:yieldG ? 'g' : 'serving', base:yieldG ?? servings,
+    units:yieldG ? [['g',1],['serving',yieldG/servings]] : [['serving',1]] };
+}
+
+export const activities = [
+  ['Sedentary',1.2], ['Lightly active',1.375], ['Moderately active',1.5], ['Very active',1.9]
+];
+export const lb = 0.45359237, inch = 2.54;
+export function estimate({ age, sex, activity, height, weight, goal, units }) {
+  const inRange = (x,a,b) => Number.isFinite(x) && x>=a && x<=b;
+  if (!['metric','imperial'].includes(units) || !['female','male'].includes(sex)
+    || !Number.isInteger(age) || !inRange(age,19,78) || !Number.isInteger(activity) || !activities[activity]
+    || !inRange(height,1,300) || !inRange(weight,1,1500) || (goal!=null && !inRange(goal,1,1500))) return null;
+  const kg=weight*(units==='metric'?1:lb), cm=height*(units==='metric'?1:inch);
+  if (!inRange(kg,25,500) || !inRange(cm,100,250)
+    || (goal!=null && !inRange(goal*(units==='metric'?1:lb),25,500))) return null;
+  // Mifflin–St Jeor, simplified resting energy equation, PMID 2305711.
+  const resting=10*kg+6.25*cm-5*age+(sex==='male'?5:-161);
+  const factor=activities[activity][1];
+  return { kg, cm, resting:Math.round(resting), factor, kcal:Math.round(resting*factor) };
+}
+
+export function splitMacros(kcal, percents) {
+  if (!Number.isFinite(kcal) || kcal<1 || kcal>50000 || percents.length!==3 ||
+    !percents.every(p=>Number.isFinite(p) && p>0) || Math.abs(percents.reduce((a,b)=>a+b,0)-100)>1e-6) return null;
+  const grams=percents.map((p,i)=>Math.round(kcal*p/(i===2?9:4)/10)/10);
+  return grams.every(g=>g>=1 && g<=5000) ? grams : null;
 }

@@ -21,6 +21,31 @@ Open [DoDiet on loopback](http://127.0.0.1:3187). Use the numeric address as pri
 
 Local data is in `data/diary.sqlite` by default. `DODIET_DATA` selects a different directory. Keep the whole directory private. Stop the server and use `node scripts/password.js --reset` in the same data environment to reset a forgotten password. Restarting the process signs out all browsers. An unexpired session lasts up to seven days.
 
+## Recipes
+
+Choose **Foods → New recipe**. Give the batch a name and a positive serving count. Select **Add ingredient** for each food, set its quantity and unit, and check the per-serving preview. Search by name or saved barcode. To use a new package, save its label in Foods first. Recipes contain individual foods and cannot contain other recipes.
+
+For logging by weight, enter the measured **Finished weight (g)** of the entire batch after cooking, without the container. DoDiet never infers a gram weight from milliliters. Without a finished weight, use servings, including fractions. **Foods → Recipes** lists your saved batches. Tap a recipe to log it or the pencil to edit it. You can also choose **Diary → + → Recipes**.
+
+For example, two servings weighing 460 g together make 230 g per serving. Logging 0.75 serving and logging 172.5 g give the same nutrition. Switching between grams and servings converts the amount. Nutrition is the sum of the ingredients multiplied by the fraction eaten. Weight changes concentration only. Cooking losses, draining, and nutrient degradation aren't modeled. Choose ingredients that reflect what went into the finished dish.
+
+Recipes, repeat meals and diary entries each keep the food values available when saved. Replacing an ingredient in a recipe changes future logs. To pick up a revised recipe in a saved schedule, remove that item and add it back. A partial nutrient total includes only the ingredients that reported a value, including explicit zeros. A dash means none reported it.
+
+## Repeat and copy meals
+
+* **Diary or Foods → Repeat meals → New repeat** lets you choose weekdays, first eligible date, meal group and one or more foods or recipes. **Start from this diary** also lets you select entries from a logged meal. Check the start and weekdays before saving.
+* Open the date in the diary, then tap **Review → Log meal** or **Skip this date**. A prompt contributes nothing to daily totals. Each schedule has one decision per calendar date, even across devices and after edits. A warning appears when an item is already in that meal. Deleting a confirmed entry does not reset the decision. No entries are created in the background. The device chooses its local date and the server evaluates that exact calendar date.
+* For schedule changes, select the repeat, edit its items or weekdays, uncheck **Active** to pause, or choose **Stop** and confirm deletion. Already logged portions stay intact.
+* Open the destination diary date and choose **Copy meal**. Review the earlier date, meal, checked items and destination. **Copy selected** adds independent entries with the original portions and nutrition. Already copied items are disabled for that destination. Changing a source entry on another device during review cancels the whole copy. Reopen the form to refresh. Meals and recipes accept up to 100 items per operation.
+
+## Optional profile and target previews
+
+**Targets → Profile & energy** accepts age, equation sex, height, current weight, usual activity, and an optional weight goal. Choose centimeters and kilograms or total inches and pounds. **Save profile only** stores these inputs in the private diary, independently of targets. Update age and weight manually. **Clear profile** removes the current profile. Old encrypted backups may still contain prior values until rotation.
+
+**Use estimate in targets** fills just the calorie field. **Macro ratios** converts percentages of energy to grams using total carbohydrate and protein at 4 kcal/g and fat at 9 kcal/g. Percentages start from the current macro energy split. Grams are rounded to one decimal and remain fixed until you edit them again. Review any preview, then choose **Save targets** to apply. Calories, macro grams and all 21 optional micronutrient targets are independently editable. [USDA energy factors](https://www.nal.usda.gov/programs/fnic)
+
+The estimate uses the simplified Mifflin–St Jeor resting energy equation for ages 19–78. Resting kcal/day = 10 × kg + 6.25 × cm − 5 × age, plus 5 for the male equation or minus 161 for the female equation. Maintenance is the unrounded result times 1.2, 1.375, 1.5 or 1.9 for sedentary, light, moderate or very active settings. The estimate includes no extra exercise or tracker adjustment. One inch equals 2.54 cm and one pound equals 0.45359237 kg. The weight goal shows a difference only. DoDiet does not prescribe a diet, deficit, surplus or rate of weight change. These estimates may be unsuitable for individual medical, pregnancy or nursing needs. Calculations stay within DoDiet. [Original study](https://pubmed.ncbi.nlm.nih.gov/2305711/), [baseline activity factors](https://support.cronometer.com/hc/en-us/articles/31974307318420-Energy-Expenditure), [NIST unit conversions](https://nvlpubs.nist.gov/nistpubs/hb/2026/NIST.HB.44-2026.pdf#page=536)
+
 ## Barcodes and label review
 
 In **Add food → Scan** or **Foods → Scan**, allow the rear camera on HTTPS and hold the bars horizontally in the guide. Frames stay on-device. The browser's native detector and a locally bundled ZXing fallback support EAN-8, EAN-13, UPC-A and UPC-E. If the camera is unavailable, type the digits including leading zeros. For compressed UPC-E select that format. Manual input also accepts GTIN-14. Check digits are required. Equivalent UPC-A and zero-padded GTINs share one saved food.
@@ -46,9 +71,11 @@ On Android, open the hosted HTTPS address in Chrome. Use **⋮ → Add to Home s
 
 The database includes the owner password hash. The SQLite files themselves are plaintext. Keep the directory and host protected and store encrypted backups off the server. Sessions are in memory. DoDiet uses salted scrypt, random HttpOnly SameSite cookies, same-origin checks, and a global sign-in throttle for the single owner. Production requires the exact HTTPS host and a trusted proxy supplying the forwarded scheme. See [OWASP password storage](https://cheatsheetseries.owasp.org/cheatsheets/Password_Storage_Cheat_Sheet.html) and [session guidance](https://cheatsheetseries.owasp.org/cheatsheets/Session_Management_Cheat_Sheet.html).
 
-Before upgrading from v0.1, take and verify an encrypted snapshot. Update the separately installed snapshot and restore tools on both the VPS and the recovery computer before upgrading the app. The v0.2 tools accept both v1 and v2 snapshots. Restoring leaves the file in its original version. Opening a restored v1 diary with the new app upgrades it. For rollback, stop writes and restore the verified v1 snapshot into a fresh directory with the previous app. Preserve any newer entries separately. See [Drive backup and recovery](deploy/drive-backups.md).
+Before upgrading, take and verify an encrypted snapshot. Update the separately installed snapshot and restore tools on both the VPS and recovery computer before upgrading the app. The v0.3 tools accept schema versions 1, 2 and 3. Restoring leaves the file at its original version. The application upgrades it on first open. Version 3 adds recipes, repeats, decisions, copies and profile tables in a transaction. It leaves the earlier tables and existing diary history intact. For rollback, stop writes, preserve the entire current database with its sidecars and use the previous app with a verified pre-upgrade snapshot in a fresh directory. Older servers reject newer databases. Preserve any newer entries separately. See [Drive backup and recovery](deploy/drive-backups.md).
 
 ## Testing
+
+Run `node tests/features.mjs` with the same optional browser tooling as `tests/browser.mjs` to exercise recipes, repeat decisions from two time zones, copying, targets and mobile layout. Both tests use disposable sample records.
 
 ```sh
 node --test tests/*.test.js

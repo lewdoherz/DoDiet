@@ -47,8 +47,10 @@ test('local setup, session boundaries, request validation and logout', async t =
   const {call, close} = await start(db);
   t.after(async () => { await close(); db.close(); });
   assert.equal((await call('session')).json.setup,true);
-  for (const path of ['diary?day='+day,'foods','targets','trends?end='+day])
+  for (const path of ['diary?day='+day,'foods','targets','trends?end='+day,'recipes','repeats','profile','copy'])
     assert.equal((await call(path)).status,401);
+  for (const path of ['recipes','repeats','repeats/1/decide','copy'])
+    assert.equal((await call(path,'POST',{})).status,401);
   assert.equal((await call('setup','POST',{password},{Origin:'https://third.example'})).status,403);
   assert.equal((await call('setup','POST',{password:'short'})).status,400);
   const first = await call('setup','POST',{password});
