@@ -20,6 +20,11 @@ const errorArea = '<div role="alert" class="error"></div>';
 const pages = { diary: ['Diary','book-open'], foods: ['Foods','apple'], trends: ['Trends','chart-no-axes-column'], targets: ['Targets','target'] };
 let date = today(), lastToday = date, page, signedIn = false, renderId = 0, toastTimer;
 let trendDays = 7, metric = 'kcal';
+if ('serviceWorker' in navigator) {
+  navigator.serviceWorker.register('/sw.js').catch(() => {
+    console.warn('DoDiet installation support is unavailable in this browser.');
+  });
+}
 function notify(text) {
   clearTimeout(toastTimer);
   $('#toast').textContent = text;
