@@ -4,7 +4,9 @@ $ErrorActionPreference = 'Stop'
 $Root = (Get-Item -LiteralPath $Root).FullName
 $sid = [Security.Principal.WindowsIdentity]::GetCurrent().User.Value
 $taskName = 'DoDiet - monthly restore check'
-$node = (Get-Command node.exe -CommandType Application).Source
+# Multiple Node installations can be on PATH. Task Scheduler needs one absolute path.
+$node = (Get-Command node.exe -CommandType Application | Select-Object -First 1).Source
+if (![IO.File]::Exists($node)) { throw 'A local Node executable is required.' }
 $script = Join-Path $Root 'App\scripts\drive-backup.js'
 $settings = Join-Path $Root 'Checks\job.json'
 foreach ($path in @($Root,$script,$settings)) {
