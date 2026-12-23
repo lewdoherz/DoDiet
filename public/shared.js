@@ -112,9 +112,15 @@ export function estimate({ age, sex, activity, height, weight, goal, units }) {
   return { kg, cm, resting:Math.round(resting), factor, kcal:Math.round(resting*factor) };
 }
 
+// Guardrails on the optional preview only. They are not personal intake advice.
+export function plannedEnergy(n,adjustment=0) {
+  if (!n || !Number.isInteger(adjustment) || Math.abs(adjustment)>Math.min(500,n.kcal*0.2)) return null;
+  const target=n.kcal+adjustment;
+  return target>=Math.max(1000,n.resting) ? target : null;
+}
 export function splitMacros(kcal, percents) {
-  if (!Number.isFinite(kcal) || kcal<1 || kcal>50000 || percents.length!==3 ||
-    !percents.every(p=>Number.isFinite(p) && p>0) || Math.abs(percents.reduce((a,b)=>a+b,0)-100)>1e-6) return null;
+  if (!Number.isFinite(kcal) || kcal<1 || kcal>50000 || !Array.isArray(percents) || percents.length!==3 ||
+    !percents.every(p=>Number.isFinite(p) && p>=0.01) || Math.abs(percents.reduce((a,b)=>a+b,0)-100)>1e-6) return null;
   const grams=percents.map((p,i)=>Math.round(kcal*p/(i===2?9:4)/10)/10);
   return grams.every(g=>g>=1 && g<=5000) ? grams : null;
 }

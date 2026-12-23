@@ -103,7 +103,8 @@ test('live WAL to encrypted remote, isolated monthly restore and cleanup',
     UPDATE targets SET micros='{"calcium":900}'`);
   const run=(path,body,method='POST')=>diary(db,method,new URL('/api/'+path,'http://local'),body);
   const recipe=run('recipes',{name:'synthetic meal',yieldG:100,servings:2,items:[{foodId:'c1',foodRevision:1,amount:2,unit:1}]});
-  run('profile',{revision:0,units:'metric',age:30,height:180,weight:80,sex:'male',activity:2},'PUT');
+  run('profile',{revision:0,units:'metric',age:30,height:180,weight:80,sex:'male',activity:2,adjustment:50},'PUT');
+  run('targets',{kcal:2200,ratios:[24,44,32]},'PUT');
   run('repeats',{name:'Lunch break',start:'2025-01-01',meal:'Lunch',weekdays:[3],active:true,
     items:[{foodId:recipe.id,foodRevision:recipe.revision,amount:47,unit:0}]});
   run('repeats/1/decide',{day:'2025-01-01',action:'log',revision:1});
@@ -128,7 +129,7 @@ test('live WAL to encrypted remote, isolated monthly restore and cleanup',
   assert.ok(await verify(owner(copy),password));
   assert.deepEqual(copy.prepare('SELECT barcode,gtin,micros FROM foods').get(),db.prepare('SELECT barcode,gtin,micros FROM foods').get());
   assert.equal(copy.prepare('SELECT micros FROM targets').get().micros,'{"calcium":900}');
-  for(const table of ['entries','profile','recipes','repeats','decisions','copies'])
+  for(const table of ['entries','targets','profile','recipes','repeats','decisions','copies'])
     assert.deepEqual(copy.prepare('SELECT * FROM '+table).all(),db.prepare('SELECT * FROM '+table).all());
   copy.close();
   stored.data[stored.data.length-1]^=1;

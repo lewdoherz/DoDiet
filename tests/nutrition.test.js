@@ -123,7 +123,7 @@ test('a v1 snapshot restores without rewriting old food records or previous entr
   let db=openDatabase(path);
   const password=randomBytes(16).toString('hex');
   await setPassword(db,password);
-  db.exec('DROP TABLE recipes; DROP TABLE repeats; DROP TABLE decisions; DROP TABLE copies; DROP TABLE profile;');
+  db.exec('ALTER TABLE targets DROP COLUMN ratios; DROP TABLE recipes; DROP TABLE repeats; DROP TABLE decisions; DROP TABLE copies; DROP TABLE profile;');
   db.exec('DROP INDEX foods_gtin; ALTER TABLE foods DROP COLUMN gtin; ALTER TABLE foods DROP COLUMN barcode; ALTER TABLE foods DROP COLUMN source; ALTER TABLE foods DROP COLUMN measure; ALTER TABLE foods DROP COLUMN micros; ALTER TABLE targets DROP COLUMN micros; PRAGMA user_version=1;');
   db.exec("INSERT INTO foods (name,base,kcal,protein,carbs,fat) VALUES('Old food',50,110,10,4,6);UPDATE targets SET kcal=2350");
   const old=JSON.stringify({id:'c1',...values,name:'Old food',base:50,units:[['g',1],['serving',50]],revision:1});
@@ -134,7 +134,7 @@ test('a v1 snapshot restores without rewriting old food records or previous entr
   script('restore',dest);
   for (const file of [path,join(dest,'diary.sqlite')]) {
     db=openDatabase(file);
-    assert.equal(db.prepare('PRAGMA user_version').get().user_version,3);
+    assert.equal(db.prepare('PRAGMA user_version').get().user_version,4);
     assert.equal(db.prepare('SELECT snapshot FROM entries').get().snapshot,old);
     assert.ok(await verify(owner(db),password));
     assert.equal(run(db,'targets').kcal,2350);

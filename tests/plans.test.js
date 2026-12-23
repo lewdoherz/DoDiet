@@ -7,7 +7,7 @@ import { randomBytes } from 'node:crypto';
 import { execFileSync } from 'node:child_process';
 import { openDatabase, owner, setPassword, verify } from '../lib/db.js';
 import { diary } from '../lib/diary.js';
-import { microKeys, portion, sum, estimate, splitMacros, lb, inch } from '../public/shared.js';
+import { microKeys, portion, sum, estimate, plannedEnergy, splitMacros, lb, inch } from '../public/shared.js';
 
 const day='2026-03-08', meal='Lunch', next='2026-03-09';
 const drink={name:'Sample shake',measure:'ml',base:200,kcal:126,protein:7,carbs:11,fat:6,
@@ -166,7 +166,69 @@ test('metric and imperial estimates agree, goal weight never changes energy, mac
   assert.equal(run('targets').protein,150);
 });
 
-test('v2 restore and migration preserve old rows, v3 backup restores plans, decisions, copies and profile',async t=>{
+test('energy adjustment is optional, bounded and independent of goal weight or saved targets',t=>{
+  const {run}=fixture(t);
+  const n=estimate(profile);
+  assert.equal(plannedEnergy(n),2233);
+  assert.equal(plannedEnergy(n,-175),2058);
+  assert.equal(plannedEnergy(n,175),2408);
+  assert.equal(plannedEnergy({resting:1020,kcal:1200},-181),null);
+  assert.equal(plannedEnergy({resting:900,kcal:1100},-101),null);
+  assert.equal(plannedEnergy({resting:900,kcal:1100},-100),1000);
+  assert.equal(plannedEnergy({resting:2000,kcal:3000},501),null);
+  for(const adjustment of [-600,-447,447,1.5,null,'-15',false,Infinity]) {
+    assert.equal(plannedEnergy(n,adjustment),null);
+    assert.throws(()=>run('profile','PUT',{...profile,adjustment,revision:0}),error(400));
+  }
+  const before=run('targets');
+  run('profile','PUT',{...profile,adjustment:-200,revision:0});
+  const {settings}=run('profile');
+  assert.equal(settings.adjustment,-200);
+  assert.equal(plannedEnergy(estimate({...settings,goal:80}),settings.adjustment),2033);
+  run('profile','PUT',{...settings,adjustment:0,revision:1});
+  assert.equal(run('profile').settings.adjustment,undefined);
+  assert.deepEqual(run('targets'),before);
+});
+
+test('ratio mode recalculates authoritative grams, survives restart and stale edits and switches back to fixed',t=>{
+  const dir=mkdtempSync(join(tmpdir(),'dodiet-ratios-'));
+  t.after(()=>rmSync(dir,{recursive:true,force:true}));
+  const filename=join(dir,'diary.sqlite');
+  let db=openDatabase(filename),run=api(db);
+  try {
+    const fixed=run('targets');
+    assert.equal(fixed.ratios,undefined);
+    for(const ratios of [[],false,{},'20,50,30',[0,50,50],[20,30],[33,33,33],[20,50,31],[-5,45,60],
+      [30,30,null],[10,40,50,0],[0.01,49.99,50]]) {
+      assert.throws(()=>run('targets','PUT',{...fixed,ratios}),error(400));
+    }
+    assert.deepEqual(run('targets'),fixed);
+    const ratios=[22.5,47.5,30],micros={calcium:800};
+    const ratioMode=run('targets','PUT',{...fixed,ratios,micros,protein:1,previous:fixed});
+    assert.deepEqual(ratioMode,{kcal:2000,protein:112.5,carbs:237.5,fat:66.7,ratios,micros});
+    run('profile','PUT',{...profile,adjustment:-150,revision:0});
+    db.close();
+    db=openDatabase(filename);
+    run=api(db);
+    assert.equal(run('profile').settings.adjustment,-150);
+    assert.deepEqual(run('targets'),ratioMode);
+    const target=run('targets','PUT',{kcal:2400,previous:ratioMode});
+    assert.deepEqual(target,{kcal:2400,protein:135,carbs:285,fat:80,ratios,micros});
+    assert.deepEqual(run('trends?end='+day).targets,target);
+    assert.deepEqual(run('diary?day='+day).targets,target);
+    assert.throws(()=>run('targets','PUT',{...fixed,previous:ratioMode,ratios:null}),error(409));
+    assert.throws(()=>run('targets','PUT',{kcal:5}),error(400));
+    run('profile','DELETE',{revision:1});
+    assert.deepEqual(run('targets'),target);
+    const manual=run('targets','PUT',{...target,previous:target,ratios:null,kcal:2190});
+    assert.deepEqual(manual,{kcal:2190,protein:135,carbs:285,fat:80,micros});
+    db.close();
+    db=openDatabase(filename);
+    assert.deepEqual(api(db)('targets'),manual);
+  } finally {if(db.isOpen) db.close();}
+});
+
+test('v2 and v3 restores migrate intact and current backups restore ratios, plans, decisions, copies and profile',async t=>{
   const dir=mkdtempSync(join(tmpdir(),'dodiet-plan-test-'));
   t.after(()=>rmSync(dir,{recursive:true,force:true}));
   const file=folder=>join(folder,'diary.sqlite');
@@ -176,8 +238,8 @@ test('v2 restore and migration preserve old rows, v3 backup restores plans, deci
   const food=api(db)('foods','POST',drink);
   api(db)('targets','PUT',{...api(db)('targets'),micros:{d:10}});
   api(db)('entries','POST',{...item(food),day,meal});
-  db.exec('DROP TABLE recipes; DROP TABLE repeats; DROP TABLE decisions; DROP TABLE copies; DROP TABLE profile; PRAGMA user_version=2');
-  const dump=()=>['owner','targets','foods','entries'].map(table=>db.prepare('SELECT * FROM '+table).all());
+  db.exec('ALTER TABLE targets DROP COLUMN ratios; DROP TABLE recipes; DROP TABLE repeats; DROP TABLE decisions; DROP TABLE copies; DROP TABLE profile; PRAGMA user_version=2');
+  const dump=()=>['owner','targets','foods','entries'].map(table=>db.prepare('SELECT '+(table==='targets'?'id,kcal,protein,carbs,fat,micros':'*')+' FROM '+table).all());
   const orig=dump();
   const snapshot=(mode,path,folder)=>execFileSync(process.execPath,['scripts/snapshot.js',mode,path],{env:{...process.env,DODIET_DATA:folder}});
   const second=join(dir,'v2'),third=join(dir,'v3');
@@ -193,9 +255,21 @@ test('v2 restore and migration preserve old rows, v3 backup restores plans, deci
   run('repeats/1/decide','POST',{day,revision:1,action:'log'});
   const copy={from:day,sourceMeal:meal,day:next,meal,items:[{entryId:2,entryRevision:1}]};
   run('copy','POST',copy);
+  db.exec('ALTER TABLE targets DROP COLUMN ratios; PRAGMA user_version=3');
+  const v3=join(dir,'rev3');
+  snapshot('backup',join(dir,'rev3.sqlite'),second);
+  db.close();
+  snapshot('restore',join(dir,'rev3.sqlite'),v3);
+  db=openDatabase(file(v3));
+  run=api(db);
+  assert.equal(run('targets').ratios,undefined);
+  assert.deepEqual(run('profile').settings,profile);
+  assert.equal(run('recipes').length,1);
+  assert.equal(run('repeats').length,1);
+  run('targets','PUT',{...run('targets'),ratios:[20,45,35]});
   const read=()=>['profile','repeats','recipes','diary?day='+day,'diary?day='+next].map(p=>run(p));
   const before=read();
-  snapshot('backup',join(dir,'now.sqlite'),second);
+  snapshot('backup',join(dir,'now.sqlite'),v3);
   db.close();
   snapshot('restore',join(dir,'now.sqlite'),third);
   db=openDatabase(file(third));

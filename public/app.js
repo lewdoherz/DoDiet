@@ -266,7 +266,12 @@ function stopCamera() {
   releaseCamera?.();
   releaseCamera=null;
 }
-modal.addEventListener('close',()=>{ if(!modal.open) stopCamera(); });
+modal.addEventListener('close',()=>{
+  if(!modal.open) {
+    stopCamera();
+    modal.replaceChildren();
+  }
+});
 function openModal(title, content, back) {
   stopCamera();
   modal.innerHTML = `<div class="modal-heading">${back ? `<button aria-label="Back">${icon('arrow-left')}</button>` : ''}
@@ -615,7 +620,7 @@ function renderTargets(main, targets) {
       ${profile.actions()}${nutrientFields(targets,true)}${microFields(targets,true)}${errorArea}
       <div class="actions"><a href="#diary" class="outline">Back to diary</a><button class="primary">Save targets</button></div>
     </form></section>`;
-  profile.bind($('form',main));
+  const currentSplit=profile.bind($('form',main),targets.ratios);
   if(expandGoals) {
     expandGoals=false;
     const group=$('.nutrient-fields',main);
@@ -623,7 +628,7 @@ function renderTargets(main, targets) {
     group.scrollIntoView();
   }
   submitForm($('form', main), async fields => {
-    await api('targets','PUT',{...valuesFrom(fields),previous:targets});
+    await api('targets','PUT',{...valuesFrom(fields),ratios:currentSplit(),previous:targets});
     notify('Daily targets saved');
     location.hash = 'diary';
   });
