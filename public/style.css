@@ -187,6 +187,49 @@ dialog::backdrop{background:#13272060;backdrop-filter:blur(3px)}
 .trend-day span{display:flex;align-items:center;gap:12px}
 .mobile-date,#quick-add,.energy{display:none}
 .portion-weight:not(:empty){display:block;margin-top:6px;text-align:center}
+.open-micros{width:100%;min-height:46px;justify-content:flex-start;color:var(--deep);font-size:14px;gap:7px;padding:12px 0 0;margin-top:17px;border-top:1px solid var(--border);border-radius:0}
+.open-micros span{margin-left:auto;font-size:12px;text-align:right;color:var(--muted);font-weight:500}
+.micro-detail a,.source a,.lookup a,.label-note a,.food-title a,.edit-label{color:var(--deep);text-decoration:underline;text-underline-offset:3px;display:inline}
+.edit-label{margin-top:9px;font-size:14px}
+.micro-detail .row a{display:inline-flex;text-decoration:none}
+.micro-detail p,details p,.food-editor p,.scan-status p,.lookup p,.label-note{font-size:14px}
+.micro-detail p,details p{margin:12px 0}
+.micro-group{margin-top:18px}
+.micro-group h3,legend{color:var(--deep);font-weight:670;font-size:15px}
+.micro-group h3{padding:9px 12px;background:var(--mint);border-radius:9px}
+.micro-item{padding:11px 2px;border-bottom:1px solid var(--border);font-size:14px;font-variant-numeric:tabular-nums}
+.micro-item strong{text-align:right}
+.micro-item span small{background:var(--soft);color:var(--deep);padding:3px 5px;border-radius:5px;white-space:nowrap;font-size:12px}
+.goal-bar{display:flex;align-items:center;gap:12px;margin-top:5px}
+.goal-bar progress{margin:0;flex:1;min-width:0;height:6px}
+.goal-bar small{color:var(--deep);font-weight:650}
+.micro-group+.micro-group{--accent:#518fc3}
+.chart .partial{opacity:.55}
+.trends>.row:first-child{flex-wrap:wrap}
+.trends select{max-width:100%}
+.trend-day span{text-align:right}
+details{border:1px solid var(--border);padding:0 14px;border-radius:12px}
+details[open]{padding-bottom:16px}
+summary{padding:13px 0;font-size:14px;color:var(--deep);cursor:pointer;font-weight:660}
+summary small{float:right;margin-left:4px}
+details[open] summary{border-bottom:1px solid var(--border)}
+fieldset{border:none;min-width:0;padding:0;margin:16px 0 0}
+legend{margin-bottom:10px;padding:0}
+fieldset label{display:flex;flex-direction:column;justify-content:space-between;font-size:13px}
+.food-search{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:10px}
+.scan-launch{color:var(--deep);background:var(--mint);padding:0 14px;gap:6px}
+.picker .new-food{background:none;order:2;border-top:1px solid var(--border);margin:8px 0 0;border-radius:0;padding:14px 0 2px}
+.viewfinder{position:relative;overflow:hidden;aspect-ratio:1.85;border-radius:14px;background:#111c19}
+.viewfinder video{width:100%;height:100%;object-fit:cover}
+.viewfinder span{position:absolute;inset:19% 9%;border-radius:10px;box-shadow:0 0 0 100vw #08181372;border:2px solid white}
+.viewfinder span:after{content:'';position:absolute;top:50%;left:6%;right:6%;border-top:2px solid #59efbb}
+.scan-status,.lookup{text-align:center}
+.scan-status button{margin-top:10px}
+.code-tag,.label-note{padding:12px 16px;border-radius:12px;background:var(--mint);color:var(--deep)}
+.code-tag{display:flex;align-items:center;justify-content:center;gap:12px;letter-spacing:1px;font-weight:650;font-variant-numeric:tabular-nums}
+.lookup [role=status]:empty{display:none}
+.label-note p{color:var(--ink);margin-top:7px}
+#modal-title:focus{outline:none}
 @media(max-width:940px){
   .wrap{padding-inline:24px}
   .dashboard{grid-template-columns:minmax(0,1fr) 310px;gap:16px}
@@ -227,6 +270,8 @@ dialog::backdrop{background:#13272060;backdrop-filter:blur(3px)}
   .dashboard{display:flex;flex-direction:column;gap:12px;margin-top:12px}
   .summary,.meals{width:100%}
   .summary{padding:8px 16px 15px}
+  .open-micros{margin:12px 0 -7px;min-height:42px;padding-top:6px}
+  .scan-launch{padding:0 11px}
   .summary .row a{width:40px;height:38px}
   .calories{display:none}
   .energy,.macros{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));text-align:center;gap:10px}
@@ -273,6 +318,12 @@ dialog::backdrop{background:#13272060;backdrop-filter:blur(3px)}
   .axis span{font-size:11px}
 }
 @media(max-width:380px){
+  .open-micros{font-size:13px;gap:4px}
+  .open-micros span{font-size:11px}
+  .open-micros .icon:first-child{display:none}
+  .micro-item{font-size:13px}
+  summary small{font-size:11px}
+  details{padding-inline:10px}
   .wrap{padding-inline:10px}
   .macro span{font-size:11px}
   .tabs button{padding-inline:8px}

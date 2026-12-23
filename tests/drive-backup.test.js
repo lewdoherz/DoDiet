@@ -97,6 +97,9 @@ test('live WAL to encrypted remote, isolated monthly restore and cleanup',
   handles.push(db);
   const password=randomBytes(24).toString('hex');
   await setPassword(db,password);
+  db.exec(`INSERT INTO foods(name,base,kcal,protein,carbs,fat,micros,barcode)
+    VALUES('Encrypted test',50,160,12,10,8,'{"b12":0.85}','012345678905');
+    UPDATE targets SET micros='{"calcium":900}'`);
   db.prepare('INSERT INTO entries(day,meal,foodId,snapshot,amount,unit) VALUES(?,?,?,?,?,?)')
     .run('2025-01-01','Lunch','f123','synthetic meal',47,0);
   const prior=process.env.DODIET_DATA;
@@ -117,6 +120,8 @@ test('live WAL to encrypted remote, isolated monthly restore and cleanup',
   const copy=openDatabase(join(dest,'diary.sqlite'));
   handles.push(copy);
   assert.ok(await verify(owner(copy),password));
+  assert.deepEqual(copy.prepare('SELECT barcode,gtin,micros FROM foods').get(),db.prepare('SELECT barcode,gtin,micros FROM foods').get());
+  assert.equal(copy.prepare('SELECT micros FROM targets').get().micros,'{"calcium":900}');
   assert.deepEqual(copy.prepare('SELECT * FROM entries').all(),db.prepare('SELECT * FROM entries').all());
   copy.close();
   stored.data[stored.data.length-1]^=1;

@@ -10,9 +10,14 @@ const [action, file, recipient] = process.argv.slice(2);
 const output = resolve(file || '.');
 const dataDir = dirname(databasePath);
 function check(db) {
+  const version = db.prepare('PRAGMA user_version').get().user_version;
   if (db.prepare('PRAGMA integrity_check').get().integrity_check !== 'ok'
-    || db.prepare('PRAGMA user_version').get().user_version !== 1 || !owner(db))
-    throw new Error('Not a complete DoDiet v1 database.');
+    || ![1,2].includes(version) || !owner(db))
+    throw new Error('Not a complete supported DoDiet database.');
+  if (version === 2) {
+    db.prepare('SELECT micros,measure,barcode,source,gtin FROM foods LIMIT 1').get();
+    db.prepare('SELECT micros FROM targets').get();
+  }
   for (const table of ['foods','entries','targets']) db.prepare('SELECT * FROM ' + table + ' LIMIT 1').get();
 }
 function validate(path) {

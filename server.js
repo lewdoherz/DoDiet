@@ -4,10 +4,11 @@ import { randomBytes } from 'node:crypto';
 import { pathToFileURL } from 'node:url';
 import { Problem, openDatabase, owner, setPassword, verify } from './lib/db.js';
 import { diary } from './lib/diary.js';
+import { productLookup } from './lib/products.js';
 
 const types = { html:'text/html', js:'text/javascript', css:'text/css', svg:'image/svg+xml', woff2:'font/woff2', txt:'text/plain', png:'image/png', webmanifest:'application/manifest+json' };
 const assets = new Map(['index.html','style.css','app.js','shared.js','icons.svg','mark.svg','dm-sans.woff2','dm-sans-license.txt','lucide-license.txt',
-  'manifest.webmanifest','sw.js','icon-192.png','icon-512.png']
+  'manifest.webmanifest','sw.js','icon-192.png','icon-512.png','scanner.js','zxing.js','zxing-license.txt']
   .map(name => ['/' + name, { type: types[name.split('.').pop()], bytes: readFileSync(new URL('public/' + name, import.meta.url)) }]));
 
 async function body(req) {
@@ -26,7 +27,7 @@ async function body(req) {
   throw new Problem(400, 'Invalid request.');
 }
 
-export function createApp(db, { origin, production = false } = {}) {
+export function createApp(db, { origin, production = false, products = productLookup(db) } = {}) {
   const secure = !!origin;
   if (production && !origin) throw new Error('DODIET_ORIGIN must be set in production.');
   if (secure && (!origin.startsWith('https://') || new URL(origin).origin !== origin))
@@ -43,6 +44,7 @@ export function createApp(db, { origin, production = false } = {}) {
   return http.createServer({ requestTimeout: 15000, headersTimeout: 10000 }, async (req, res) => {
     res.setHeader('X-Content-Type-Options', 'nosniff');
     res.setHeader('Referrer-Policy', 'no-referrer');
+    res.setHeader('Permissions-Policy','camera=(self), microphone=(), geolocation=()');
     res.setHeader('Content-Security-Policy', "default-src 'self'; frame-ancestors 'none'; form-action 'self'; base-uri 'none'; object-src 'none'");
     res.setHeader('Cache-Control', 'no-store');
     if (secure) res.setHeader('Strict-Transport-Security', 'max-age=31536000');
@@ -95,6 +97,11 @@ export function createApp(db, { origin, production = false } = {}) {
         sessions.delete(token);
         res.setHeader('Set-Cookie', cookie(''));
         return json({ signedIn: false });
+      }
+      if (method === 'POST' && path === '/api/barcode') {
+        const result = await products(data);
+        if (!sessions.has(token) || sessions.get(token) <= Date.now()) throw new Problem(401, 'Session expired.');
+        return json(result);
       }
       json(diary(db, method, url, data));
     } catch (error) {
