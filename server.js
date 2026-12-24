@@ -12,7 +12,7 @@ import { exportDiary } from './lib/journal.js';
 const types = { html:'text/html', js:'text/javascript', css:'text/css', svg:'image/svg+xml', woff2:'font/woff2', txt:'text/plain', png:'image/png', webmanifest:'application/manifest+json' };
 const assets = new Map(['index.html','style.css','app.js','shared.js','icons.svg','mark.svg','dm-sans.woff2','dm-sans-license.txt','lucide-license.txt',
   'manifest.webmanifest','sw.js','icon-192.png','icon-512.png','scanner.js','zxing.js','zxing-license.txt','planner.js','profile.js',
-  'household.js','goals.js','recipe-import.js','calendar.js','family.css','metrics.js','tracker.js','insights.js','insights.css']
+  'household.js','goals.js','recipe-import.js','calendar.js','family.css','energy.css','energy.js','balance.js','metrics.js','tracker.js','insights.js','insights.css']
   .map(name => ['/' + name, { type: types[name.split('.').pop()], bytes: readFileSync(new URL('public/' + name, import.meta.url)) }]));
 
 async function body(req, limit = 8192) {

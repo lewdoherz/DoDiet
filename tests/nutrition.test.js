@@ -138,7 +138,7 @@ test('a v1 snapshot restores without rewriting old food records or previous entr
   script('restore',dest);
   for (const file of [path,join(dest,'diary.sqlite')]) {
     db=openDatabase(file);
-    assert.equal(db.prepare('PRAGMA user_version').get().user_version,6);
+    assert.equal(db.prepare('PRAGMA user_version').get().user_version,7);
     assert.equal(db.prepare('SELECT snapshot FROM entries').get().snapshot,old);
     assert.ok(await verify(owner(db),password));
     assert.equal(run(db,'targets').kcal,2350);

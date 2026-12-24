@@ -43,8 +43,14 @@ try {
    auth={cookie:login.headers['set-cookie'][0].split(';')[0],'x-dodiet-session':JSON.parse(login.data).nonce};
    if(n===0)assert.equal((await call('/api/entries','POST',{foodId:'173944',meal:'Lunch',amount:100,unit:0,day:'2025-11-01'},auth)).code,200);
    assert.equal(JSON.parse((await call('/api/diary?day=2025-11-01','GET',null,auth)).data).totals.kcal,89);
+   if(n===0){
+     assert.equal((await call('/api/activity','POST',{day:'2025-11-01',name:'Walk',extra:true,kcal:210,revision:0},auth)).code,200);
+     assert.equal((await call('/api/fasts','POST',{revision:1,action:'start',offset:0},auth)).code,200);
+   }
+   assert.equal(JSON.parse((await call('/api/fasts','GET',null,auth)).data).items[0].end,null);
+   assert.equal(JSON.parse((await call('/api/energy?day=2025-11-01','GET',null,auth)).data).activity[0].kcal,210);
    for(const f of files.filter(f=>f.startsWith('public/')))assert.equal((await call(f.slice(6),'GET')).code,200);
    await stop();
  }
- console.log('Clean 39-file runtime, local production configuration, all client assets and two-process restart persistence passed.');
+ console.log('Clean 43-file runtime, local production configuration, all client assets and two-process restart persistence passed.');
 }finally{await stop();rmSync(dir,{recursive:true,force:true});}

@@ -2,6 +2,7 @@ import { meals, labels, nutrients, micro, microKeys, groups, barcode, shift, mon
 import { goalTools } from './goals.js';
 import { household } from './household.js';
 import { tracker } from './tracker.js';
+import {energyTools} from './energy.js';
 import { insights } from './insights.js';
 import { scanCamera } from './scanner.js';
 import { planner } from './planner.js';
@@ -39,7 +40,8 @@ const tools = { download,customForm, $, modal, esc, icon, fmt, display, dateText
 const family=household(tools);
 const goalUI=goalTools(tools);
 const plans=planner(tools);
-const reports=insights(tools);
+const energy=energyTools(tools);
+const reports=insights({...tools,energy});
 const track=tracker(tools,reports.history);
 const profile=profileTools(tools);
 if ('serviceWorker' in navigator) {
@@ -211,6 +213,7 @@ function summary({totals, targets,entries}) {
         <progress aria-label="${labels[key]}" max="${targets[key]}" value="${totals[key]}"></progress></div>`).join('')}
       <div class="fiber-row"><span>Fiber <b>${grams('fiber')}</b></span>
         <span>Net carbs <b>${grams('net')}</b></span></div>
+      ${targets.exerciseCredit?`<small>Includes ${fmt(targets.exerciseCredit)} kcal exercise credit</small>`:''}
       ${targets.schedule?`<small>${esc(targets.schedule)} · scheduled target</small>`:''}
     </div></div>
     <button class="open-micros" aria-label="Vitamins and minerals">${icon('levels',18)}
@@ -254,7 +257,7 @@ function renderDiary(main, data) {
     <button data-day="${shift(date,7)}" aria-label="Next week">${icon('chevron-right')}</button>
     </section>
     <div class="dashboard">${summary(data)}
-    <div class="meals">${track.controls(data)}${plans.actions(false)}${meals.map((name,i) => {
+    <div class="meals">${track.controls(data)}${energy.controls(data)}${plans.actions(false)}${meals.map((name,i) => {
       const entries = data.entries.filter(e => e.meal === name);
       return `<section class="meal card">
         <div class="meal-header">
@@ -271,6 +274,7 @@ function renderDiary(main, data) {
     </div>`;
   $('#today').onclick = () => selectDate(today());
   track.bind(main,data);
+  energy.bind(main,data);
   plans.bind(main,data);
   $('#add').onclick = () => foodPicker(defaultMeal());
   $('.open-micros').onclick = () => showMicros(data);
@@ -668,14 +672,18 @@ function renderTargets(main, history) {
       <details class="target-history"><summary>Target history · ${source?'Using '+source.day:'Original targets'}</summary>
       <small>Choose a date above to set a new starting point. Each change lasts until the next one. Initial values are examples.</small>
       ${dates.map(d=>`<button type="button" data-effective="${d.day}">${dateText(d.day,{dateStyle:'medium'})} · ${fmt(d.kcal)} kcal</button>`).join('')}</details>
+      ${targets.adaptive?`<div class="energy-preview">Adaptive maintenance · exercise credit paused
+        <label class="active-check"><input type="checkbox" name="clearPlan">Return to manual targets</label></div>`:''}
       ${targets.plan?`<div class="energy-preview">Goal Rate · ${fmt(targets.plan.baseline)} ${targets.plan.adjustment<0?'−':'+'} ${fmt(Math.abs(targets.plan.adjustment))} = <b>${fmt(targets.kcal)} kcal/day</b>
         <label class="active-check"><input type="checkbox" name="clearPlan">End plan and keep these calories</label></div>`:''}
       <button type="button" class="cycle-open" data-cycle>${icon('calendar-days',18)}
         <span>Target schedule<small>${dateText(date)} · ${esc(active.schedule||'Base')} · ${fmt(active.kcal)} kcal</small></span>${icon('chevron-right',18)}</button>
+      ${active.exerciseCredit?`<small>The displayed total includes ${fmt(active.exerciseCredit)} kcal of activity. This form edits the base target.</small>`:''}
       ${active.schedule?'<small>The form below edits Base. Your schedule takes priority on this date.</small>':''}
-      ${profile.actions()}${nutrientFields(targets,true)}${microFields(targets,true)}${errorArea}
+      ${profile.actions()}<button type="button" class="outline" data-adaptive>${icon('scale',17)} Adaptive maintenance</button>${nutrientFields(targets,true)}${microFields(targets,true)}${errorArea}
       <div class="actions"><a href="#diary" class="outline">Back to diary</a><button class="primary">Save targets</button></div>
     </form></section>`;
+  $('[data-adaptive]',main).onclick=()=>energy.open(date,'adaptive');
   $('[data-cycle]',main).onclick=()=>goalUI.edit(history);
   const currentSplit=profile.bind($('form',main),targets.ratios,latest);
   main.querySelectorAll('[data-effective]').forEach(b=>b.onclick=()=>selectDate(b.dataset.effective));

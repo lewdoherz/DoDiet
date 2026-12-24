@@ -152,7 +152,40 @@ test('single-use invitations, expiry, reissue, cancellation, pause, recovery and
   assert.equal((await admin('family')).length,1);
 });
 
-test('populated schema 5 upgrade preserves every original field, owner login, v5 rollback snapshot and v6 restore',async t=>{
+test('energy, fasts, exports and stale sign-ins remain account-bound',async t=>{
+  const {admin,member,access,session,url}=await household(t);
+  const anonymous=client(url);
+  await member('activate',access);
+  const edit={action:'edit',start:Date.parse(day),end:Date.parse(day)+3600000,offset:0,revision:0};
+  const sport={day,name:'Private activity',extra:true,kcal:55,revision:1};
+  for(const path of ['energy','activity','fasts','adaptive']) await anonymous(path,{},'POST',401);
+  await admin('fasts',edit);
+  await admin('activity',sport);
+  await admin('energy',{revision:2,day,percent:100,profileRevision:1,source:'profile'},'PUT');
+  await member('activity/1',{revision:0},'DELETE',409);
+  await member('fasts/1',edit,'PUT',409);
+  await member('fasts',edit,'POST',401,{'x-dodiet-session':session.nonce});
+  assert.deepEqual((await member('fasts')).items,[]);
+  const empty=await member('energy?day='+day);
+  assert.equal(empty.revision,0);
+  assert.equal(empty.days.at(-1).energy.spent,null);
+  await member('fasts',{...edit,end:edit.end+3600000});
+  await member('activity',{...sport,name:'Member activity',kcal:90});
+  assert.equal((await admin('diary?day='+day)).energy.fastHours,1);
+  assert.equal((await member('diary?day='+day)).energy.fastHours,2);
+  for(const format of ['csv','json']){
+    const path='export?from='+day+'&to='+day+'&format='+format;
+    assert.doesNotMatch(JSON.stringify(await member(path)),/Private activity/);
+    assert.match(JSON.stringify(await admin(path)),/Private activity/);
+    await member(path,undefined,'GET',401,{'x-dodiet-session':session.nonce});
+  }
+  await admin('family',{username:'guest',action:'pause',revision:2});
+  await member('fasts',undefined,'GET',401);
+  await member('activity',sport,'POST',401);
+  await member('energy?day='+day,undefined,'GET',401);
+});
+
+test('populated schema 5 upgrade preserves every original field, owner login, v5 rollback snapshot and v7 restore',async t=>{
   const dir=mkdtempSync(join(tmpdir(),'dodiet-upgrade-'));
   t.after(()=>rmSync(dir,{recursive:true,force:true}));
   const path=join(dir,'diary.sqlite'),pass=randomUUID();
@@ -166,7 +199,7 @@ test('populated schema 5 upgrade preserves every original field, owner login, v5
   snapshot('backup',dir,'before.sqlite');db.close();
   execFileSync(process.execPath,['scripts/rehearse.js',join(dir,'before.sqlite')]);
   db=openDatabase(path);
-  assert.equal(db.prepare('PRAGMA user_version').get().user_version,6);
+  assert.equal(db.prepare('PRAGMA user_version').get().user_version,7);
   assert.ok(await verify(owner(db),pass));
   for(const [name,rows] of before) {
     assert.ok(rows.length,name);

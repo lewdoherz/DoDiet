@@ -1,5 +1,7 @@
 import {estimate, shift, validDay, lb, inch, nutrients, micro, labels} from './shared.js';
 
+import {energyMetrics} from './balance.js';
+
 // The rate is an unsigned magnitude in the selected units. Only the goal determines direction.
 // These are product guardrails for a static planning shortcut, not clinical thresholds.
 export function ratePlan(p) {
@@ -33,8 +35,8 @@ export const body={weight:['Weight','kg',1,500],bodyFat:['Body fat','%',0,100],
 export const fluidOz=29.5735295625;
 export const health={...body,water:['Water','ml',0,30000]};
 export const nutrition=[...nutrients,...Object.keys(micro)];
-export const metrics={...Object.fromEntries(nutrients.map(k=>[k,[labels[k],k==='kcal'?'kcal':'g']])),...health,...micro};
-export const panels={energy:'Energy history',goal:'Weight goal',compare:'Weight & calories',macros:'Macronutrients',
+export const metrics={...Object.fromEntries(nutrients.map(k=>[k,[labels[k],k==='kcal'?'kcal':'g']])),...health,...energyMetrics,...micro};
+export const panels={energy:'Energy history',balance:'Energy balance',projection:'Weight & projection',goal:'Weight goal',compare:'Weight & calories',macros:'Macronutrients',
   water:'Water',body:'Measurements',gaps:'Nutrient goals'};
 export const defaults={panels:Object.keys(panels),charts:[],completeOnly:false};
 export const daysBetween=(start,end)=>Math.round((Date.parse(end)-Date.parse(start))/86400000);
@@ -55,7 +57,8 @@ export function period(day,mode) {
   }
   return [shift(day,1-Number(mode)),day];
 }
-export function reading(d,k) {
+export function reading(d,k,only=false) {
+  if(Object.hasOwn(energyMetrics,k)) return d.energy?.[only&&k==='smoothed'?'completeMean':k]??null;
   if(Object.hasOwn(health,k)) return d.details[k]??null;
   if(!d.count) return null;
   return micro[k]?d.micros[k]??null:d[k];
@@ -69,7 +72,7 @@ export function stats(days,k,completeOnly=false) {
   for(const d of days) {
     if(completeOnly && !d.details.complete) continue;
     eligible++;
-    const value=reading(d,k);
+    const value=reading(d,k,completeOnly);
     if(value==null) continue;
     if(incomplete(d,k)) {partial++;continue;}
     count++;total+=value;
@@ -83,8 +86,8 @@ export function stats(days,k,completeOnly=false) {
     gap:below?gap/below:0,percent:goals?100*matched/targetTotal:null};
 }
 export function series(days,k,window,completeOnly) {
-  const values=days.map(d=>completeOnly && !d.details.complete ? null : reading(d,k));
-  if(window===1) return values;
+  const values=days.map(d=>completeOnly && !d.details.complete ? null : reading(d,k,completeOnly));
+  if(window===1 || ['projected','smoothed'].includes(k)) return values;
   // Trailing calendar windows within this range, anchored only at a fully reported observation.
   return values.map((v,i)=>v==null || incomplete(days[i],k)?null:
     stats(days.slice(Math.max(0,i-window+1),i+1),k,completeOnly).mean);

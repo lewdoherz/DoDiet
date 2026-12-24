@@ -120,6 +120,10 @@ test('live WAL to encrypted remote, isolated monthly restore and cleanup',
   const another=scope(db,member.row.id);
   const meal={name:'Synthetic combo',items:[{foodId:'173944',amount:90,unit:0}]};
   const save=(path,data,method='POST')=>diary(another,method,new URL('/api/'+path,'http://local'),data);
+  run('energy',{day:'2025-01-03',revision:0,profileRevision:1,source:'profile',percent:25},'PUT');
+  run('activity',{revision:1,day:'2025-01-03',name:'Loop',kcal:200,extra:true});
+  run('fasts',{revision:2,action:'edit',start:Date.UTC(2025,0,3),end:Date.UTC(2025,0,3,3),offset:480});
+  save('fasts',{revision:0,action:'start',offset:0});
   save('combos',meal);
   save('planned',{...meal,day:'2025-01-03',meal:'Breakfast'});
   save('cycle',{day:'2025-01-03',revision:0,cycle:{training:2300,rest:2100,week:Array(7).fill('rest')},
@@ -145,7 +149,7 @@ test('live WAL to encrypted remote, isolated monthly restore and cleanup',
   assert.deepEqual(copy.prepare('SELECT barcode,gtin,micros FROM foods').get(),db.prepare('SELECT barcode,gtin,micros FROM foods').get());
   assert.equal(copy.prepare('SELECT micros FROM targets').get().micros,'{"calcium":900}');
   assert.equal((await authenticate(copy,'login',login)).row.id,member.row.id);
-  for(const table of ['accounts','combos','planned','cycles','overrides','entries','targets','profile','recipes','repeats','decisions','copies','journal','dashboard','target_log','entry_times','favorites'])
+  for(const table of ['accounts','combos','planned','cycles','overrides','entries','targets','profile','recipes','repeats','decisions','copies','journal','dashboard','target_log','entry_times','favorites','energy_log','activity_log','fasts','tracking_state'])
     assert.deepEqual(copy.prepare('SELECT * FROM '+table).all(),db.prepare('SELECT * FROM '+table).all());
   copy.close();
   stored.data[stored.data.length-1]^=1;

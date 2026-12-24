@@ -12,7 +12,7 @@ const dataDir = dirname(databasePath);
 function check(db) {
   const version = db.prepare('PRAGMA user_version').get().user_version;
   if (db.prepare('PRAGMA integrity_check').get().integrity_check !== 'ok'
-    || ![1,2,3,4,5,6].includes(version) || !owner(db))
+    || ![1,2,3,4,5,6,7].includes(version) || !owner(db))
     throw new Error('Not a complete supported DoDiet database.');
   if (version >= 2) {
     db.prepare('SELECT micros,measure,barcode,source,gtin FROM foods LIMIT 1').get();
@@ -36,12 +36,23 @@ function check(db) {
   if(version>=6) {
     if(!db.prepare("SELECT uid FROM accounts WHERE id=1 AND login='owner' AND disabled=0").get()) throw new Error('Missing account owner.');
     db.prepare('SELECT supplement,basis FROM foods LIMIT 1').get();
-    for(const table of ['foods','entries','recipes','repeats','decisions','copies','journal','entry_times','favorites','target_log','combos','planned','cycles','overrides','targets','dashboard','profile']) {
+    for(const table of ['foods','entries','recipes','repeats','decisions','copies','journal','entry_times','favorites','target_log','combos','planned','cycles','overrides','targets','dashboard','profile',
+        ...(version>=7?['energy_log','activity_log','fasts','tracking_state']:[])]) {
       if(db.prepare('SELECT 1 FROM '+table+' t LEFT JOIN accounts a ON a.id=t.account WHERE a.id IS NULL OR a.invite IS NOT NULL LIMIT 1').get())
         throw new Error('Orphaned private data.');
     }
     for(const table of ['targets','dashboard','profile']) if(db.prepare('SELECT 1 FROM accounts a LEFT JOIN '+table+' t ON a.id=t.account WHERE a.invite IS NULL AND t.id IS NULL LIMIT 1').get())
       throw new Error('Account settings missing.');
+  }
+  if(version>=7) {
+    db.prepare('SELECT day,settings FROM energy_log LIMIT 1').get();
+    db.prepare('SELECT id,day,name,kcal,extra FROM activity_log LIMIT 1').get();
+    db.prepare('SELECT revision FROM tracking_state LIMIT 1').get();
+    if(db.prepare(`SELECT 1 FROM (
+        SELECT id,day,start,end,offset,lead(start) OVER (PARTITION BY account ORDER BY start) AS following FROM fasts
+      ) WHERE (day IS NULL)<>(end IS NULL) OR offset NOT BETWEEN -840 AND 840
+        OR (following IS NOT NULL AND (end IS NULL OR end>following)) LIMIT 1`).get())
+      throw new Error('Invalid fasting intervals.');
   }
   for (const table of ['foods','entries','targets']) db.prepare('SELECT * FROM ' + table + ' LIMIT 1').get();
 }

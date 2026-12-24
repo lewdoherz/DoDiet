@@ -7,7 +7,7 @@ const checks=v=>v?'checked':'';
 const selected=(a,b)=>a===b?'selected':'';
 const mod=(n,i)=>Math.round(n*10**i)/10**i;
 
-export function insights({download,$,modal,esc,icon,fmt,dateText,errorArea,notify,api,render,openModal,submitForm,day,diary,today}) {
+export function insights({energy,download,$,modal,esc,icon,fmt,dateText,errorArea,notify,api,render,openModal,submitForm,day,diary,today}) {
   let tab='Dashboard',mode='7',custom,anchor,linked,metric='kcal',smooth=1,focusHistory=false;
   function history(k,date) {
     metric=k;anchor=linked=date;smooth=1;mode='30';focusHistory=true;
@@ -24,15 +24,15 @@ export function insights({download,$,modal,esc,icon,fmt,dateText,errorArea,notif
     const logged=days.filter(d=>d.count).length;
     const unit=k=>unitFor(k,imperial);
     const value=(n,k)=>n==null?'—':number(n/unit(k).scale,k)+' '+unit(k).unit;
-    const number=(n,k)=>n>0 && n<.001?'<0.001':fmt(n,micro[k]?3:k==='kcal'||k==='water'&&!imperial?0:2);
+    const number=(n,k)=>n>0 && n<.001?'<0.001':fmt(n,micro[k]?3:metrics[k][1]==='kcal'||k==='water'&&!imperial?0:2);
     const label=d=>dateText(d,{dateStyle:'medium'});
     const periodLabel=first===last?label(first):dateText(first,first.slice(0,4)===last.slice(0,4)?undefined:{dateStyle:'medium'})+' – '+label(last);
     const metricOptions=k=>Object.keys(metrics).map(x=>`<option value="${x}" ${selected(x,k)}>${metrics[x][0]} (${unit(x).unit})</option>`).join('');
     const smoothing=w=>windows.map(n=>`<option value="${n}" ${selected(n,w)}>${n===1?'Daily':n+'-day mean'}</option>`).join('');
     const plots=[];
-    const detail=(d,k)=>reading(d,k)==null?(nutrition.includes(k)&&d.count?'Unreported':'—'):
-      esc(value(reading(d,k),k))+(incomplete(d,k)?' · partial':'');
-    const tone=i=>i?'indigo':'jade';
+    const detail=(d,k)=>reading(d,k,only)==null?(nutrition.includes(k)&&d.count?'Unreported':'—'):
+      esc(value(reading(d,k,only),k))+(incomplete(d,k)?' · partial':'');
+    const tone=i=>['jade','indigo','copper'][i];
     function graph({keys,window=1,style='line'},withTarget=false) {
       const tracks=keys.map((k,i)=>({k,color:tone(i),...unit(k),
         points:series(days,k,window,only).map(v=>v==null?null:v/unit(k).scale)}));
@@ -52,8 +52,9 @@ export function insights({download,$,modal,esc,icon,fmt,dateText,errorArea,notif
         if(goals) known.push(...target.filter(Number.isFinite));
         if(!known.length) return null;
         const min=Math.min(...known),max=Math.max(...known);
-        const margin=Math.max((max-min)*.12,max*.015,.00001);
-        const low=bar?0:Math.max(0,min-margin), high=max===0?1:max+margin;
+        const margin=Math.max((max-min)*.12,Math.max(Math.abs(min),Math.abs(max))*(['kg','lb'].includes(u) ? .002 : .015),.00001);
+        const low=bar?Math.min(0,min-margin):min<0?min-margin:Math.max(0,min-margin);
+        const high=max===0&&min===0?1:bar?Math.max(0,max+margin):max+margin;
         const power=10**Math.floor(Math.log10((high-low)/4));
         const tick=[1,1.5,2,2.5,3,4,5,6,8,10,12,15].map(m=>m*power)
           .find(t=>(Math.floor(low/t)+4)*t>=high);
@@ -66,17 +67,20 @@ export function insights({download,$,modal,esc,icon,fmt,dateText,errorArea,notif
         return `<path class="grid" d="M${left} ${y}H${right}"/>`+scales.map((axis,j)=>{
           if(!axis)return '';
           const a=axis.start+axis.size*i/4;
-          const text=a>9999||a>0&&a<.001?a.toExponential(1):Number(a.toPrecision(4));
+          const text=Math.abs(a)>9999||a!==0&&Math.abs(a)<.001?a.toExponential(1):Number(a.toPrecision(4));
           return `<text class="${tone(j)}" x="${j?right+6:left-6}" y="${y+4}" text-anchor="${j?'start':'end'}">${text}</text>`;
         }).join('');
       }).join('');
-      function line(values,y,goal=false) {
+      function line(values,y,goal=false,key) {
         let path='';
         values.forEach((v,i)=>{
           if(v==null) return;
           if(goal) {
             path+=`${values[i-1]==null?'M':'L'}${x(i)-step/2} ${y(v)}H${x(i)+step/2}`;
-          } else path+=`${values[i-1]==null?'M':'L'}${x(i)} ${y(v)}`;
+          } else {
+            const restart=key==='projected' && days[i-1]?.targets.plan?.start!==days[i].targets.plan?.start;
+            path+=`${values[i-1]==null||restart?'M':'L'}${x(i)} ${y(v)}`;
+          }
         });
         return `<path class="${goal?'goal-path':'trace'}" d="${path}"/>`;
       }
@@ -85,12 +89,12 @@ export function insights({download,$,modal,esc,icon,fmt,dateText,errorArea,notif
         if(!scale) return '';
         const y=scale.y;
         const size=Math.min(22,step*.76/tracks.length);
-        return `<g class="${t.color}">${bar?'':line(t.points,y)}${t.points.map((v,i)=>{
+        return `<g class="${t.color}">${bar?'':line(t.points,y,false,t.k)}${t.points.map((v,i)=>{
           if(v==null) return '';
           const partial=window===1 && incomplete(days[i],t.k);
           const tip=`<title>${label(days[i].day)} · ${t.name} ${esc(number(v,t.k))} ${t.unit}${partial?' · partial':''}</title>`;
           const cx=x(i)+size*(j-(tracks.length-1)/2);
-          return bar?`<rect class="${partial?'partial':''}" x="${cx-size*.46}" y="${Math.min(bottom-1,y(v))}" width="${size*.92}" height="${Math.max(1,bottom-y(v))}" rx="${Math.min(size/4,3)}">${tip}</rect>`:
+          return bar?`<rect class="${partial?'partial':''}" x="${cx-size*.46}" y="${Math.min(y(0)-Number(v===0),y(v))}" width="${size*.92}" height="${Math.max(1,Math.abs(y(0)-y(v)))}" rx="${Math.min(size/4,3)}">${tip}</rect>`:
             `<circle class="${partial?'partial':''}" cx="${x(i)}" cy="${y(v)}" r="${n>70?1.3:n>15?2.6:3.8}">${tip}</circle>`;
         }).join('')}</g>`;
       }).join('');
@@ -106,10 +110,10 @@ export function insights({download,$,modal,esc,icon,fmt,dateText,errorArea,notif
       plots.push({x,left,width,step,info,index});
       return legend+`<div class="plot" data-plot="${id}">
         <svg viewBox="0 0 ${width} 178" class="chart ${keys[0]}" role="slider" aria-label="Inspect ${tracks.map(t=>t.name).join(' and ')} by date" tabindex="0" aria-valuemin="1" aria-valuemax="${n}">
-        ${axes}${dates}${traces}${goals?line(target,scales[0].y,true):''}
+        ${axes}${dates}${scales[0]?.start<0 && scales[0].start+scales[0].size>=0?`<path class="zero-line" d="M${left} ${scales[0].y(0)}H${right}"/>`:''}${traces}${goals?line(target,scales[0].y,true):''}
         <path class="guide" d="M${x(index)} ${top}V${bottom}"/></svg>
         <div class="readout">${info(index)}</div></div>`+
-        (window!==1?`<small>Trailing ${window} days · reported values in range only</small>`:'')+
+        (window!==1?`<small>Trailing ${window} days · reported values in range only. Weight paths keep their own time scale.</small>`:'')+
         (window===1 && keys.some(k=>days.some(d=>incomplete(d,k)))?'<small>* Lighter marks show partial totals.</small>':'');
     }
 
@@ -132,12 +136,12 @@ export function insights({download,$,modal,esc,icon,fmt,dateText,errorArea,notif
     }
     function measures() {
       return `<section class="card insight"><h2>Measurements</h2><p>Latest in range · change since first reading</p>${Object.keys(body).map(k=>{
-        const list=days.filter(d=>(!only||d.details.complete)&&reading(d,k)!=null);
+        const list=days.filter(d=>(!only||d.details.complete)&&reading(d,k,only)!=null);
         const d=list.at(-1);
         if(!d) return '';
-        const diff=reading(d,k)-reading(list[0],k);
+        const diff=reading(d,k,only)-reading(list[0],k);
         return `<button class="body-row row" data-key="${k}"><span>${metrics[k][0]}<small>${label(d.day)}</small></span>
-          <span>${esc(value(reading(d,k),k))}<small>${list.length===1?'First reading':(diff>0?'+':'')+esc(value(diff,k))}</small></span></button>`;
+          <span>${esc(value(reading(d,k,only),k))}<small>${list.length===1?'First reading':(diff>0?'+':'')+esc(value(diff,k))}</small></span></button>`;
       }).join('')||'<p>Add a reading with Body in the diary to see changes here.</p>'}</section>`;
     }
     function progress() {
@@ -154,8 +158,10 @@ export function insights({download,$,modal,esc,icon,fmt,dateText,errorArea,notif
         <p>${latest?'Recorded '+label(latest.day):'Starting weight · '+label(p.start)}</p>
         <div class="row weight-tile"><strong>${esc(value(current,'weight'))}</strong>${icon('arrow-right')}<b>${esc(value(p.goal,'weight'))}</b></div>
         <progress aria-label="Weight progress" value="${Math.max(0,Math.min(percent,100))}" max="100"></progress>
-        <p>${done?'Goal reached · review your energy target':!p.rate?'Maintaining':(p.rate<0?'Lose ':'Gain ')+esc(value(Math.abs(p.rate),'weight'))+'/week'+(eta&&validDay(eta)?' · estimate '+label(eta):'')}</p>
+        <p>${done?'Goal reached · review your energy target':!p.rate?'Maintaining':(p.rate<0?'Lose ':'Gain ')+esc(value(Math.abs(p.rate),'weight'))+'/week'+(p.date?' · original forecast '+label(p.date):'')}</p>
+        ${!done&&latest&&eta&&validDay(eta)&&eta!==p.date?`<small>${eta<last?'Forecast passed. Review your plan and latest weight.':'From the last reading at the same rate · '+label(eta)+'. The saved path is unchanged.'}</small>`:''}
         <b>${fmt(p.baseline)} ${p.adjustment<0?'−':'+'} ${fmt(Math.abs(p.adjustment))} = ${fmt(p.target)} kcal/day</b>
+        ${days.at(-1).targets.exerciseCredit?`<small>Exercise adds ${fmt(days.at(-1).targets.exerciseCredit)} kcal to this base target for ${label(last)}.</small>`:''}
         ${days.at(-1).targets.schedule?`<small>Base estimate above. The scheduled target on ${label(days.at(-1).day)} is ${fmt(days.at(-1).targets.kcal)} kcal.</small>`:''}
         <small>Progress uses all weigh-ins since ${label(p.start)}. Updates never change targets automatically.</small></section>`;
     }
@@ -164,6 +170,24 @@ export function insights({download,$,modal,esc,icon,fmt,dateText,errorArea,notif
       return `<strong class="mean">${esc(value(s.mean,k))}</strong><small>Daily average · ${s.count} days${s.partial?' · '+s.partial+' partial excluded':''}</small>`;
     }
     function panel(k) {
+      if(k==='balance') return `<section class="card insight balance-panel">
+        <div class="row"><h2>Energy balance</h2><button class="small-btn" data-key="balance" aria-label="Explore energy balance">${icon('chevron-right',19)}</button></div>
+        ${average('balance')}
+        <p>Intake minus estimated expenditure. Negative means deficit. ${only?'Complete days only.':'Open days can understate intake.'}</p>
+        ${graph({keys:['kcal','spent']})}
+        <div class="row"><button data-review class="outline">Daily details</button><button data-baseline class="outline">Maintenance</button></div></section>`;
+      if(k==='projection') return `<section class="card insight projection-panel">
+        <div class="row"><h2>Weight &amp; projection</h2><button class="small-btn" data-key="projected" aria-label="Explore projection">${icon('chevron-right',19)}</button></div>
+        <p>Saved Goal Rate plans end at their forecast date or replacement. A flat path means maintenance.</p>
+        ${graph({keys:['weight','projected','smoothed']})}
+        <small>Mean uses at least two weigh-ins in the last seven calendar days, only on measured dates. Gaps stay blank. The path is a planning estimate.</small></section>`;
+      if(k==='balanceReport') return `<section class="card insight"><h2>Daily deficit or surplus</h2>
+        ${graph({keys:['balance'],style:'bar'})}
+        <p>Daily means · each metric uses available observations. Completed fasts count on the end date.</p>
+        ${['spent','resting','usual','extra','credit','balance','remaining','fastHours'].map(key=>{
+          const s=stats(days,key,only);
+          return `<button class="body-row row" data-key="${key}"><span>${metrics[key][0]}<small>${s.count} of ${s.eligible} days</small></span><span>${esc(value(s.mean,key))}</span></button>`;
+        }).join('')}</section>`;
       if(k==='goal')return progress();
       if(k==='body')return measures();
       if(k==='gaps')return gaps(false);
@@ -181,7 +205,7 @@ export function insights({download,$,modal,esc,icon,fmt,dateText,errorArea,notif
 
     function content() {
       if(tab==='Reports') return `<div class="insight-grid"><div>${gaps(true)}</div><div class="card-stack">
-        ${panel('energy')}${measures()}${panel('water')}</div></div>`;
+        ${panel('balance')}${panel('balanceReport')}${panel('projection')}${panel('energy')}${measures()}${panel('water')}</div></div>`;
       if(tab==='Charts') return `<div class="row chart-title"><h2>My charts</h2><button data-new class="primary">${icon('plus',18)} New chart</button></div>
         <div class="insight-grid">${charts.map(saved).join('')}
         <section class="card insight blank-chart"><h2>Compare two metrics</h2><p>Pair weight with energy, water with sodium, or any two measurements. Each chart can have its own smoothing window.</p>
@@ -249,6 +273,8 @@ export function insights({download,$,modal,esc,icon,fmt,dateText,errorArea,notif
       $('.explorer',main).scrollIntoView({block:'start'});
     };
     bind('[data-tab]',d=>{tab=d.tab;redraw();});
+    bind('[data-review]',()=>energy.open(last));
+    bind('[data-baseline]',()=>energy.open(last,'adaptive'));
     bind('[data-key]',d=>{metric=d.key;smooth=1;explore();});
     bind('.trend-day',d=>diary(d.openDay));
     $('[aria-label="Metric"]',main).onchange=e=>{metric=e.target.value;explore();};
@@ -289,7 +315,7 @@ export function insights({download,$,modal,esc,icon,fmt,dateText,errorArea,notif
     };
     bind('[data-export]',()=>{
       const path='/api/export?from='+first+'&amp;to='+last+'&amp;format=';
-      openModal('Export diary',`<p>${periodLabel} · Includes every day, even incomplete days, plus private notes and measurements. Store downloads securely.</p>
+      openModal('Export diary',`<p>${periodLabel} · Includes every day, even incomplete days, plus private notes, measurements, activities and completed fasts. Store downloads securely.</p>
         <div class="export-options"><a class="outline" download href="${path}csv">CSV · daily rows</a>
         <a class="outline" download href="${path}json">JSON · with food details</a></div>
         <small>Metric units. For a restorable backup use your encrypted snapshots.</small>`);
