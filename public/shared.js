@@ -33,11 +33,48 @@ export const micro = {
   iodine:['Iodine','µg',null,'iodine'],
   biotin:['Biotin','µg',null,'biotin'],
   fiber:['Dietary fiber','g',1079,'fiber'],
-  net:['Net carbs','g']
+  net:['Net carbs','g'],
+  sugar:['Total sugars','g',2000,'sugars'],addedSugar:['Added sugars','g',null,'added-sugars'],
+  starch:['Starch','g',1009,'starch'],polyols:['Sugar alcohols','g',null,'polyols'],
+  glucose:['Glucose','g',1011],fructose:['Fructose','g',1012],lactose:['Lactose','g',1013],
+  maltose:['Maltose','g',1014],sucrose:['Sucrose','g',1010],galactose:['Galactose','g',1075],
+  saturated:['Saturated fat','g',1258,'saturated-fat'],mono:['Monounsaturated fat','g',1292,'monounsaturated-fat'],
+  poly:['Polyunsaturated fat','g',1293,'polyunsaturated-fat'],trans:['Trans fat','g',1257,'trans-fat'],
+  cholesterol:['Cholesterol','mg',1253,'cholesterol'],
+  omega3:['Omega-3','g',null,'omega-3-fat'],omega6:['Omega-6','g',null,'omega-6-fat'],
+  ala:['ALA','g',1404,'alpha-linolenic-acid'],epa:['EPA','g',1278,'eicosapentaenoic-acid'],
+  dha:['DHA','g',1272,'docosahexaenoic-acid'],dpa:['DPA (n-3)','g',1280],
+  la:['Linoleic acid','g',1316,'linoleic-acid'],gla:['Gamma-linolenic acid','g',1321],
+  aa:['Arachidonic acid','g',1408],dihomo:['DGLA','g',1406],
+  ...Object.fromEntries(['Tryptophan','Threonine','Isoleucine','Leucine','Lysine','Methionine','Cystine',
+    'Phenylalanine','Tyrosine','Valine','Arginine','Histidine','Alanine','Aspartic acid','Glutamic acid',
+    'Glycine','Proline','Serine','Hydroxyproline'].map((label,i)=>[label.split(' ')[0].toLowerCase(),[label,'g',1210+i]])),
+  fluoride:['Fluoride','µg',1099],retinol:['Retinol','µg',1105],lycopene:['Lycopene','µg',1122],
+  caffeine:['Caffeine','mg',1057,'caffeine'],alcohol:['Alcohol (ethanol)','g',1018],
+  theobromine:['Theobromine','mg',1058],betaine:['Betaine','mg',1198]
 };
 export const microKeys = Object.keys(micro);
-export const groups = { Vitamins:[...microKeys.slice(0,11),'b5','biotin'], Minerals:[...microKeys.slice(11,21),'iodine'],
-  'Other nutrients':['choline','carotene','lutein','fiber','net'] };
+export const groups = {
+  Vitamins:[...microKeys.slice(0,11),'b5','biotin','choline','retinol','carotene','lutein','lycopene'],
+  Minerals:[...microKeys.slice(11,21),'iodine','fluoride'],
+  Carbohydrates:['fiber','net',...microKeys.slice(29,39)],
+  'Fats & cholesterol':microKeys.slice(39,54),
+  'Amino acids':microKeys.slice(54,73),
+  'Other compounds':['caffeine','alcohol','theobromine','betaine']
+};
+export const massUnits=[['两 · liang',50],['斤 · jin',500]];
+// Individual isomers never imply a complete family total. Keep partial sums separate.
+export function fattyAcids(food) {
+  for(const [key,parts] of [['omega3',['ala','epa','dha','dpa']],['omega6',['la','gla','aa','dihomo']]]) {
+    if(food.micros[key]!=null) continue;
+    const sum=parts.reduce((n,k)=>n+(food.micros[k]??0),0);
+    if(sum>0) {
+      food.micros[key]=+sum.toFixed(8);
+      (food.partial??=[]).push(key);
+    }
+  }
+  return food;
+}
 for (const [key,[name]] of Object.entries(micro)) labels[key] = name;
 
 // Expand scanner-reported UPC-E before applying the normal GTIN check.
@@ -98,7 +135,7 @@ export function sum(entries) {
 export function recipeFood({ id, revision, name, servings, yieldG, items }) {
   const { reported, partial:incomplete, ...totals } = sum(items);
   const partial = Object.keys(reported).filter(k => reported[k] < items.length || incomplete?.[k]);
-  return { ...totals, partial, recipe:true, id:'r'+id, revision, name, servings, yieldG,
+  return { ...totals, partial, recipe:true, ingredients:items, id:'r'+id, revision, name, servings, yieldG,
     measure:yieldG ? 'g' : 'serving', base:yieldG ?? servings,
     units:yieldG ? [['g',1],['serving',yieldG/servings]] : [['serving',1]] };
 }

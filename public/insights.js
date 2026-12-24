@@ -8,7 +8,7 @@ const selected=(a,b)=>a===b?'selected':'';
 const mod=(n,i)=>Math.round(n*10**i)/10**i;
 
 export function insights({energy,download,$,modal,esc,icon,fmt,dateText,errorArea,notify,api,render,openModal,submitForm,day,diary,today}) {
-  let tab='Dashboard',mode='7',custom,anchor,linked,metric='kcal',smooth=1,focusHistory=false;
+  let source='all',tab='Dashboard',mode='7',custom,anchor,linked,metric='kcal',smooth=1,focusHistory=false;
   function history(k,date) {
     metric=k;anchor=linked=date;smooth=1;mode='30';focusHistory=true;
     location.hash='trends';
@@ -16,7 +16,7 @@ export function insights({energy,download,$,modal,esc,icon,fmt,dateText,errorAre
   const endpoint=date=>{
     if(date!==linked){anchor=date;linked=date;}
     const [from,to]=mode==='custom'?custom:period(anchor,mode);
-    return 'report?from='+(validDay(from)?from:'1900-01-01')+'&to='+to;
+    return 'report?from='+(validDay(from)?from:'1900-01-01')+'&to='+to+'&source='+source;
   };
   function show(main,{days,layout,imperial,latest}) {
     const first=days[0].day,last=days.at(-1).day,only=layout.completeOnly;
@@ -122,7 +122,11 @@ export function insights({energy,download,$,modal,esc,icon,fmt,dateText,errorAre
       <button class="small-btn" data-edit-chart="${i}" aria-label="Edit ${esc(c.name)}">${icon('pencil',17)}</button></div>
       ${graph(c)}</section>`;
     function gaps(full) {
-      const rows=nutrition.map(k=>({k,...stats(days,k,only)}));
+      const rows=nutrition.map(k=>{
+        const matched=days.filter(d=>(!only||d.details.complete)&&d.targets.maxima?.[k]!=null && reading(d,k)!=null && !incomplete(d,k));
+        const high=matched.filter(d=>reading(d,k)>d.targets.maxima[k]+1e-9);
+        return {k,...stats(days,k,only),limits:matched.length,high:high.length};
+      });
       const list=full?rows:rows.filter(r=>r.goals).sort((a,b)=>a.percent-b.percent).slice(0,5);
       return `<section class="card insight report-list"><h2>${full?'Nutrition report':'Nutrient goals'}</h2>
         <p>${full?'Average intake per fully reported day. Coverage counts those days out of eligible dates. Only dates with a goal count toward the comparison.':'Lowest intake relative to saved goals. Open Reports for coverage.'}</p>
@@ -131,6 +135,7 @@ export function insights({energy,download,$,modal,esc,icon,fmt,dateText,errorAre
           <span>${esc(value(r.mean,r.k))}<small>${r.goals?fmt(r.percent,1)+'% of goal':'No comparison'}</small></span>
           ${r.goals?`<progress max="100" value="${Math.min(100,r.percent)}" aria-label="${metrics[r.k][0]} goal"></progress>
             ${full?`<small>Below goal on ${r.below} of ${r.goals} matched days${r.below?' · mean gap on those days '+esc(value(r.gap,r.k)):''}</small>`:''}`:''}
+          ${full&&r.limits?`<small>Above limit on ${r.high} of ${r.limits} matched days</small>`:''}
         </button>`).join('')||'<p>No fully reported days with saved targets.</p>'}
         <small>Gaps compare your logs with personal targets. They cannot establish a nutritional deficiency.</small></section>`;
     }
@@ -224,6 +229,8 @@ export function insights({energy,download,$,modal,esc,icon,fmt,dateText,errorAre
         `<button data-period="${m}" aria-pressed="${mode===m}">${label}</button>`).join('')}</div>${calendar}
         <div class="row"><small>${logged} of ${days.length} days logged. ${completed} complete.</small>
         <label class="active-check"><input type="checkbox" name="completeOnly" ${checks(only)}>Complete days only</label></div>
+        <label class="source-filter">Nutrition source<select name="source">${Object.entries({all:'All entries',foods:'Foods only',supplements:'Supplements only'}).map(([k,l])=>`<option value="${k}" ${selected(k,source)}>${l}</option>`).join('')}</select></label>
+        ${source==='all'?'':'<small>Energy balance and exports include all entries. Targets remain daily totals.</small>'}
       </section>
       ${content()}
       <section class="insight card explorer">
@@ -237,6 +244,7 @@ export function insights({energy,download,$,modal,esc,icon,fmt,dateText,errorAre
           ${label(d.day)}<span>${detail(d,metric)}${targetFor(d,metric)!=null?' / '+esc(value(targetFor(d,metric),metric)):''} ${icon('chevron-right',15)}</span></button>`).join('')||'<p>No complete days.</p>'}
         </details>
       </section>`;
+    $('[name=source]',main).onchange=e=>{source=e.target.value;render();};
     if(focusHistory) {
       focusHistory=false;
       $('.daily-values',main).open=true;

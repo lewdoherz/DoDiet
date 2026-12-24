@@ -12,7 +12,7 @@ import { exportDiary } from './lib/journal.js';
 const types = { html:'text/html', js:'text/javascript', css:'text/css', svg:'image/svg+xml', woff2:'font/woff2', txt:'text/plain', png:'image/png', webmanifest:'application/manifest+json' };
 const assets = new Map(['index.html','style.css','app.js','shared.js','icons.svg','mark.svg','dm-sans.woff2','dm-sans-license.txt','lucide-license.txt',
   'manifest.webmanifest','sw.js','icon-192.png','icon-512.png','scanner.js','zxing.js','zxing-license.txt','planner.js','profile.js',
-  'household.js','goals.js','recipe-import.js','calendar.js','family.css','energy.css','energy.js','balance.js','metrics.js','tracker.js','insights.js','insights.css']
+  'nutrition.js','nutrition.css','details.js','quick.js','household.js','goals.js','recipe-import.js','calendar.js','family.css','energy.css','energy.js','balance.js','metrics.js','tracker.js','insights.js','insights.css']
   .map(name => ['/' + name, { type: types[name.split('.').pop()], bytes: readFileSync(new URL('public/' + name, import.meta.url)) }]));
 
 async function body(req, limit = 8192) {
@@ -115,7 +115,7 @@ export function createApp(db, { origin, production = false, recipeReader=readRec
         } finally {signingIn--;}
       }
       if(!active()) throw expired();
-      const batch=/^\/api\/(?:recipes|repeats|copy|combos|planned|import)(\/\d+)?$/.test(path);
+      const batch=/^\/api\/(?:targets|batch|recipes|repeats|copy|combos|planned|import)(\/\d+)?$/.test(path);
       const data=method==='GET'?null:await body(req,batch?32768:8192);
       if(!active()) throw expired();
       const view=scope(db,session.id);
@@ -146,7 +146,7 @@ export function createApp(db, { origin, production = false, recipeReader=readRec
         res.writeHead(200,{'Content-Type':mime+'; charset=utf-8','Content-Disposition':'attachment; filename="'+name+'"'});
         return res.end(content);
       }
-      json(diary(view, method, url, data));
+      json(diary(view, method, url, data, session));
     } catch (error) {
       if (error instanceof Problem) return json({ error: error.message }, error.status);
       console.error('Request failed:', error.code || error.name);

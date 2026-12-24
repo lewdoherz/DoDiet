@@ -2,6 +2,7 @@ package.json
 server.js
 lib/accounts.js
 lib/aliases.js
+lib/batch.js
 lib/catalog.js
 lib/db.js
 lib/diary.js
@@ -10,10 +11,12 @@ lib/foods.json.gz
 lib/import.js
 lib/journal.js
 lib/plans.js
+lib/preferences.js
 lib/products.js
 public/app.js
 public/balance.js
 public/calendar.js
+public/details.js
 public/dm-sans-license.txt
 public/dm-sans.woff2
 public/energy.css
@@ -31,8 +34,11 @@ public/lucide-license.txt
 public/manifest.webmanifest
 public/mark.svg
 public/metrics.js
+public/nutrition.css
+public/nutrition.js
 public/planner.js
 public/profile.js
+public/quick.js
 public/recipe-import.js
 public/scanner.js
 public/shared.js

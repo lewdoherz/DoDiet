@@ -127,6 +127,8 @@ try {
   await desktop.getByText(/Already handled/).waitFor();
   await click(desktop,'Close');
   await desktop.reload();
+  // A reload opens the local civil day. Pick the phone's day again across midnight.
+  if(await desktop.locator('#jump').inputValue()!==day) await desktop.locator('#jump').fill(day);
   await desktop.locator('[data-entry]').first().waitFor();
   assert.equal(await desktop.locator('[data-entry]').count(),3);
   await screen(desktop,'diary-desktop');

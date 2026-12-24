@@ -52,5 +52,5 @@ try {
    for(const f of files.filter(f=>f.startsWith('public/')))assert.equal((await call(f.slice(6),'GET')).code,200);
    await stop();
  }
- console.log('Clean 43-file runtime, local production configuration, all client assets and two-process restart persistence passed.');
+ console.log('Clean '+files.length+'-file runtime, local production configuration, all client assets and two-process restart persistence passed.');
 }finally{await stop();rmSync(dir,{recursive:true,force:true});}

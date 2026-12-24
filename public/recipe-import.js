@@ -1,4 +1,5 @@
 const units=[
+  [/^(?:市斤|斤|jin\b)/i,'g',500],[/^(?:市两|两|liang\b)/i,'g',50],
   [/^(?:kg\b|kilograms?\b|公斤|千克)/i,'g',1000],
   [/^(?:g\b|grams?\b|克)/i,'g',1],
   [/^(?:oz\b|ounces?\b)/i,'g',28.349523125],
@@ -11,7 +12,8 @@ const units=[
 export function parseLine(line) {
   let text=line.trim().replace(/^[*•-]\s*/,'').replace(/[½¼¾⅓⅔]/g,c=>' '+({'½':'1/2','¼':'1/4','¾':'3/4','⅓':'1/3','⅔':'2/3'})[c]).trim();
   // Accept common Chinese ingredient-first lines as well as quantity first.
-  text=text.replace(/^([一-龥]+)\s*(\d+(?:\.\d+)?\s*(?:克|千克|公斤|毫升|升|g|ml|kg))$/i,'$2 $1');
+  text=text.normalize('NFKC').replace(/半(?=市?[斤两])/g,'0.5').replace(/[一二两三四五六七八九十](?=市?[斤两])/g,c=>c==='两'?'2':String('〇一二三四五六七八九十'.indexOf(c)));
+  text=text.replace(/^([一-龥]+)\s*(\d+(?:\.\d+)?\s*(?:克|千克|公斤|市?[斤两]|毫升|升|g|ml|kg))$/i,'$2 $1');
   const qty=/^(?:(\d+)\s+)?(\d+)\s*\/\s*(\d+)|^(\d*\.?\d+)/.exec(text);
   let amount=null,unit='';
   if(qty) {

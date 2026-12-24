@@ -1,14 +1,14 @@
-import { meals, nutrients, labels, shift, validDay, sum, portion, recipeFood } from './shared.js';
+import { nutrients, labels, shift, validDay, sum, portion, recipeFood } from './shared.js';
 
 import {importer} from './recipe-import.js';
 import {schedule} from './calendar.js';
 
 const week = [[1,'Mon'],[2,'Tue'],[3,'Wed'],[4,'Thu'],[5,'Fri'],[6,'Sat'],[0,'Sun']];
-const mealOptions = meal => meals.map(m=>`<option ${m===meal?'selected':''}>${m}</option>`).join('');
 const weekdays = days => days.length===7 ? 'Every day' : week.filter(([n])=>days.includes(n)).map(([,s])=>s).join(', ');
 const civilDate = day => new Date(day+'T12:00Z').getUTCDay();
 
 export function planner(ui) {
+  const {mealOptions,mealName}=ui;
   const { $, modal, esc, icon, fmt, display, dateText, today, errorArea, notify, showError, api, render,
     openModal, submitForm, confirmDelete, defaultMeal, portionText, microRows, logForm }=ui;
   const calendar=schedule(ui,editor,review);
@@ -49,10 +49,10 @@ export function planner(ui) {
   function review(rule,{day,entries},planned=false,back) {
     const overlap=rule.items.filter(item=>entries.some(e=>e.meal===rule.meal && e.food.id===item.food.id));
     openModal('Review meal',`<form class="review-plan">
-      <div class="plan-name"><h3>${esc(rule.name)}</h3><small>${rule.meal} · ${dateText(day,{dateStyle:'medium'})}</small></div>
+      <div class="plan-name"><h3>${esc(rule.name)}</h3><small>${esc(mealName(rule.meal))} · ${dateText(day,{dateStyle:'medium'})}</small></div>
       <div class="plan-list">${rule.items.map(i=>`<div>${itemText(i)}</div>`).join('')}</div>
       ${nutrition(sum(rule.items))}
-      ${overlap.length?`<p class="overlap">Already in ${rule.meal.toLowerCase()} · ${overlap.map(i=>esc(i.food.name)).join(', ')}. Logging adds another portion.</p>`:''}
+      ${overlap.length?`<p class="overlap">Already in ${esc(mealName(rule.meal).toLowerCase())} · ${overlap.map(i=>esc(i.food.name)).join(', ')}. Logging adds another portion.</p>`:''}
       <p>Nothing is logged until you confirm. Skipping affects only this date.</p>
       ${errorArea}<div class="actions"><button class="outline" type="button">Skip this date</button>
       <button class="primary">Log meal</button></div></form>`,back);
@@ -67,7 +67,7 @@ export function planner(ui) {
         await api((planned?'planned/':'repeats/')+rule.id+'/decide','POST',{action,day,revision:rule.revision});
         if(form.isConnected) modal.close();
         if(back) {await render();await back();} else await render();
-        notify(action==='log'?'Added to '+rule.meal.toLowerCase():'Skipped for '+dateText(day));
+        notify(action==='log'?'Added to '+mealName(rule.meal):'Skipped for '+dateText(day));
       } finally {busy=false;skip.disabled=false;}
     }
     submitForm(form,()=>decide('log'));
@@ -86,7 +86,7 @@ export function planner(ui) {
     try {
       const rules=await api('repeats');
       list.innerHTML=rules.map((r,i)=>`<button data-rule="${i}"><span class="plan-name"><b>${esc(r.name)}</b>
-        <small>${r.active?'':'Paused · '}${r.meal} · ${weekdays(r.weekdays)}</small><small>From ${dateText(r.start,{dateStyle:'medium'})} · ${r.items.length} item${r.items.length===1?'':'s'}</small></span>${icon('pencil',17)}</button>`).join('') ||
+        <small>${r.active?'':'Paused · '}${esc(mealName(r.meal))} · ${weekdays(r.weekdays)}</small><small>From ${dateText(r.start,{dateStyle:'medium'})} · ${r.items.length} item${r.items.length===1?'':'s'}</small></span>${icon('pencil',17)}</button>`).join('') ||
         '<p>Your saved schedules will appear here.</p>';
       list.querySelectorAll('button').forEach(b=>b.onclick=()=>editor(false,rules[b.dataset.rule],{back}));
     } catch(e) {list.textContent=e.message;}
@@ -351,5 +351,15 @@ export function planner(ui) {
     });
   }
   const newRecipe=(meal,back)=>editor(true,null,{meal,back,after:back});
-  return { actions, dueRows, bind, recipeLabel, editRecipe, newRecipe };
+  async function starters() {
+    openModal('家常菜 · Home cooking',`<div class="n-view"><p>Choose a starting point for two servings. Replace the sample ingredients and amounts with yours, including oil, sauces and salt. Weigh the finished batch to log by weight.</p><div class="choices">Loading…</div></div>`);
+    const list=$('.choices',modal);
+    try {
+      const recipes=await api('templates');
+      list.innerHTML=recipes.map((r,i)=>`<button class="n-row" data-starter="${i}"><span><b>${esc(r.name)}</b><small>${r.items.map(e=>esc(e.food.localName)).join(' · ')}</small></span>${icon('chevron-right',16)}</button>`).join('');
+      list.querySelectorAll('[data-starter]').forEach(b=>b.onclick=()=>editor(true,null,{...recipes[b.dataset.starter],back:starters,hint:'Editable example for two'}));
+    }catch(e){list.textContent=e.message;}
+  }
+  const fromEntries=list=>editor(true,null,{items:list.map(({id,revision,food,amount,unit})=>({food,amount,unit,entryId:id,entryRevision:revision}))});
+  return { starters, fromEntries, actions, dueRows, bind, recipeLabel, editRecipe, newRecipe };
 }

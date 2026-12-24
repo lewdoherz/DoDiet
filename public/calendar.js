@@ -1,10 +1,10 @@
-import {shift,validDay,sum,meals} from './shared.js';
+import {shift,validDay,sum} from './shared.js';
 
 export function schedule(ui,editor,review) {
   const {$,modal,api,esc,icon,display,openModal,dateText,day,notify}=ui;
   const energy=r=>display(sum(r.items).kcal,'kcal');
   const label=r=>`<span class="plan-name"><b>${esc(r.name)}</b>
-    <small>${r.meal?r.meal+' · ':''}${r.items.length} item${r.items.length===1?'':'s'} · ${energy(r)}</small></span>`;
+    <small>${r.meal?esc(ui.mealName(r.meal))+' · ':''}${r.items.length} item${r.items.length===1?'':'s'} · ${energy(r)}</small></span>`;
   async function calendar(date=day()) {
     openModal('Meal planner',`<div class="calendar"><div class="row">
       <button aria-label="Earlier week">${icon('chevron-left')}</button>
@@ -33,6 +33,7 @@ export function schedule(ui,editor,review) {
           <span aria-label="${count} planned">${count||''}</span></button>`);
       }
       picker.querySelectorAll('button').forEach(b=>b.onclick=()=>calendar(b.dataset.date));
+      const meals=ui.prefs().groups.map(g=>g.id);
       const rows=items.filter(r=>r.day===date).sort((a,b)=>meals.indexOf(a.meal)-meals.indexOf(b.meal));
       agenda.innerHTML=`<div class="row"><h3>${dateText(date,{weekday:'short',month:'short',day:'numeric'})}</h3>
         <small>${rows.length?display(rows.reduce((n,r)=>n+sum(r.items).kcal,0),'kcal')+' planned':'No plans'}</small></div>
