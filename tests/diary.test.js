@@ -22,15 +22,17 @@ async function start(db) {
   const server = createApp(db).listen(0,'127.0.0.1');
   await once(server,'listening');
   const origin = 'http://127.0.0.1:' + server.address().port;
-  let cookie;
+  let cookie,nonce='';
   async function call(path, method='GET', body, headers={}) {
     const res = await fetch(origin + '/api/' + path,{
-      method, headers:{'Content-Type':'application/json', Origin:origin, Cookie:cookie || '', ...headers},
+      method, headers:{'Content-Type':'application/json', Origin:origin, Cookie:cookie || '', 'X-DoDiet-Session':nonce,...headers},
       body: body ? JSON.stringify(body) : undefined
     });
     const next = res.headers.get('set-cookie');
     if (next) cookie = next.split(';')[0];
-    return {status:res.status, cookie:next, json:await res.json()};
+    const json=await res.json();
+    if(json.nonce) nonce=json.nonce;
+    return {status:res.status, cookie:next,json};
   }
   return {call, close:async () => { server.close(); await once(server,'close'); }};
 }

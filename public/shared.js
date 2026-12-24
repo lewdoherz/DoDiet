@@ -25,10 +25,19 @@ export const micro = {
   potassium: ['Potassium','mg',1092,'potassium'],
   selenium: ['Selenium','µg',1103,'selenium'],
   sodium: ['Sodium','mg',1093,'sodium'],
-  zinc: ['Zinc','mg',1095,'zinc']
+  zinc: ['Zinc','mg',1095,'zinc'],
+  b5:['B5 · Pantothenic acid','mg',1170,'pantothenic-acid'],
+  choline:['Choline','mg',1180],
+  carotene:['Beta-carotene','µg',1107],
+  lutein:['Lutein + zeaxanthin','µg',1123],
+  iodine:['Iodine','µg',null,'iodine'],
+  biotin:['Biotin','µg',null,'biotin'],
+  fiber:['Dietary fiber','g',1079,'fiber'],
+  net:['Net carbs','g']
 };
 export const microKeys = Object.keys(micro);
-export const groups = { Vitamins: microKeys.slice(0,11), Minerals: microKeys.slice(11) };
+export const groups = { Vitamins:[...microKeys.slice(0,11),'b5','biotin'], Minerals:[...microKeys.slice(11,21),'iodine'],
+  'Other nutrients':['choline','carotene','lutein','fiber','net'] };
 for (const [key,[name]] of Object.entries(micro)) labels[key] = name;
 
 // Expand scanner-reported UPC-E before applying the normal GTIN check.

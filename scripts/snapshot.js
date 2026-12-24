@@ -12,7 +12,7 @@ const dataDir = dirname(databasePath);
 function check(db) {
   const version = db.prepare('PRAGMA user_version').get().user_version;
   if (db.prepare('PRAGMA integrity_check').get().integrity_check !== 'ok'
-    || ![1,2,3,4,5].includes(version) || !owner(db))
+    || ![1,2,3,4,5,6].includes(version) || !owner(db))
     throw new Error('Not a complete supported DoDiet database.');
   if (version >= 2) {
     db.prepare('SELECT micros,measure,barcode,source,gtin FROM foods LIMIT 1').get();
@@ -32,6 +32,16 @@ function check(db) {
     db.prepare('SELECT foodId FROM favorites LIMIT 1').get();
     db.prepare('SELECT day,settings,revision FROM target_log LIMIT 1').get();
     if (!db.prepare('SELECT settings,revision FROM dashboard WHERE id=1').get()) throw new Error('Dashboard missing.');
+  }
+  if(version>=6) {
+    if(!db.prepare("SELECT uid FROM accounts WHERE id=1 AND login='owner' AND disabled=0").get()) throw new Error('Missing account owner.');
+    db.prepare('SELECT supplement,basis FROM foods LIMIT 1').get();
+    for(const table of ['foods','entries','recipes','repeats','decisions','copies','journal','entry_times','favorites','target_log','combos','planned','cycles','overrides','targets','dashboard','profile']) {
+      if(db.prepare('SELECT 1 FROM '+table+' t LEFT JOIN accounts a ON a.id=t.account WHERE a.id IS NULL OR a.invite IS NOT NULL LIMIT 1').get())
+        throw new Error('Orphaned private data.');
+    }
+    for(const table of ['targets','dashboard','profile']) if(db.prepare('SELECT 1 FROM accounts a LEFT JOIN '+table+' t ON a.id=t.account WHERE a.invite IS NULL AND t.id IS NULL LIMIT 1').get())
+      throw new Error('Account settings missing.');
   }
   for (const table of ['foods','entries','targets']) db.prepare('SELECT * FROM ' + table + ' LIMIT 1').get();
 }

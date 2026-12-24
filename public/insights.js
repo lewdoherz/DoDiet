@@ -7,7 +7,7 @@ const checks=v=>v?'checked':'';
 const selected=(a,b)=>a===b?'selected':'';
 const mod=(n,i)=>Math.round(n*10**i)/10**i;
 
-export function insights({$,modal,esc,icon,fmt,dateText,errorArea,notify,api,render,openModal,submitForm,day,diary,today}) {
+export function insights({download,$,modal,esc,icon,fmt,dateText,errorArea,notify,api,render,openModal,submitForm,day,diary,today}) {
   let tab='Dashboard',mode='7',custom,anchor,linked,metric='kcal',smooth=1,focusHistory=false;
   function history(k,date) {
     metric=k;anchor=linked=date;smooth=1;mode='30';focusHistory=true;
@@ -156,6 +156,7 @@ export function insights({$,modal,esc,icon,fmt,dateText,errorArea,notify,api,ren
         <progress aria-label="Weight progress" value="${Math.max(0,Math.min(percent,100))}" max="100"></progress>
         <p>${done?'Goal reached · review your energy target':!p.rate?'Maintaining':(p.rate<0?'Lose ':'Gain ')+esc(value(Math.abs(p.rate),'weight'))+'/week'+(eta&&validDay(eta)?' · estimate '+label(eta):'')}</p>
         <b>${fmt(p.baseline)} ${p.adjustment<0?'−':'+'} ${fmt(Math.abs(p.adjustment))} = ${fmt(p.target)} kcal/day</b>
+        ${days.at(-1).targets.schedule?`<small>Base estimate above. The scheduled target on ${label(days.at(-1).day)} is ${fmt(days.at(-1).targets.kcal)} kcal.</small>`:''}
         <small>Progress uses all weigh-ins since ${label(p.start)}. Updates never change targets automatically.</small></section>`;
     }
     function average(k) {
@@ -292,6 +293,7 @@ export function insights({$,modal,esc,icon,fmt,dateText,errorArea,notify,api,ren
         <div class="export-options"><a class="outline" download href="${path}csv">CSV · daily rows</a>
         <a class="outline" download href="${path}json">JSON · with food details</a></div>
         <small>Metric units. For a restorable backup use your encrypted snapshots.</small>`);
+      modal.querySelectorAll('a[download]').forEach(a=>a.onclick=e=>{e.preventDefault();download(a);});
     });
     bind('[data-customize]',()=>{
       const toggle=(name,k,label,on)=>`<label class="active-check"><input type="checkbox" name="${name}" value="${k}" ${checks(on)}>${esc(label)}</label>`;

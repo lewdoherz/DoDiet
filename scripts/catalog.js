@@ -14,6 +14,7 @@ const rows = SRLegacyFoods.map(food => {
     .map(p => [p.modifier.trim(), +(p.gramWeight / p.amount).toFixed(4)]);
   const micros = {};
   for (const [k,[,unit,id]] of Object.entries(micro)) {
+    if(!id) continue;
     const n = food.foodNutrients.find(r => r.nutrient.id === id);
     if (!Number.isFinite(n?.amount)) continue;
     if (n.nutrient.unitName !== unit || n.amount < 0) throw new Error('Check units for ' + id);

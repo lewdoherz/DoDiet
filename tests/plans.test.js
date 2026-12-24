@@ -1,3 +1,4 @@
+import {legacy} from './legacy.js';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { mkdtempSync, rmSync } from 'node:fs';
@@ -37,11 +38,11 @@ test('one batch uses measured yield only, scales every nutrient and preserves pa
   assert.deepEqual(run('foods?filter=recipes'),[recipe]);
   assert.equal(run('foods?ingredients=1&q=berry+bowl').length,0);
   assert.equal(run('foods?q=4006381333931')[0].id,food.id);
-  const all=Object.fromEntries(microKeys.map((key,i)=>[key,i]));
+  const all=Object.fromEntries(microKeys.filter(k=>k!=='net').map((key,i)=>[key,i]));
   const complete=run('foods','POST',{...drink,barcode:null,micros:all});
   const test=run('recipes','POST',{...batch,items:[item(complete,5),item(food)]});
   const single=portion(test,1,1);
-  for(const k of microKeys) {
+  for(const k of Object.keys(all)) {
     assert.ok(Math.abs(single.micros[k]-(5*all[k]+(drink.micros[k]||0))/2.5)<1e-9);
     assert.equal(test.partial.includes(k),!(k in drink.micros));
   }
@@ -238,9 +239,10 @@ test('v2 and v3 restores migrate intact and current backups restore ratios, plan
   const food=api(db)('foods','POST',drink);
   api(db)('targets','PUT',{...api(db)('targets'),micros:{d:10}});
   api(db)('entries','POST',{...item(food),day,meal});
+  legacy(db);
   db.exec('DROP TRIGGER remove_time; DROP TABLE journal; DROP TABLE entry_times; DROP TABLE favorites; DROP TABLE dashboard; DROP TABLE target_log;');
   db.exec('ALTER TABLE targets DROP COLUMN ratios; DROP TABLE recipes; DROP TABLE repeats; DROP TABLE decisions; DROP TABLE copies; DROP TABLE profile; PRAGMA user_version=2');
-  const dump=()=>['owner','targets','foods','entries'].map(table=>db.prepare('SELECT '+(table==='targets'?'id,kcal,protein,carbs,fat,micros':'*')+' FROM '+table).all());
+  const dump=()=>['owner','targets','foods','entries'].map(table=>db.prepare('SELECT '+(table==='targets'?'id,kcal,protein,carbs,fat,micros':table==='foods'?'id,name,base,kcal,protein,carbs,fat,revision,micros,measure,barcode,source,gtin':table==='entries'?'id,day,meal,foodId,snapshot,amount,unit,revision':'*')+' FROM '+table).all());
   const orig=dump();
   const snapshot=(mode,path,folder)=>execFileSync(process.execPath,['scripts/snapshot.js',mode,path],{env:{...process.env,DODIET_DATA:folder}});
   const second=join(dir,'v2'),third=join(dir,'v3');
@@ -256,6 +258,7 @@ test('v2 and v3 restores migrate intact and current backups restore ratios, plan
   run('repeats/1/decide','POST',{day,revision:1,action:'log'});
   const copy={from:day,sourceMeal:meal,day:next,meal,items:[{entryId:2,entryRevision:1}]};
   run('copy','POST',copy);
+  legacy(db);
   db.exec('DROP TRIGGER remove_time; DROP TABLE journal; DROP TABLE entry_times; DROP TABLE favorites; DROP TABLE dashboard; DROP TABLE target_log;');
   db.exec('ALTER TABLE targets DROP COLUMN ratios; PRAGMA user_version=3');
   const v3=join(dir,'rev3');

@@ -142,8 +142,9 @@ test('dashboard validation and authenticated exports',async t=>{
     const password=crypto.randomUUID();
     await setPassword(db,password);
     const login=await fetch(url+'/api/login',{method:'POST',headers:{origin:url,'content-type':'application/json'},body:JSON.stringify({password})});
+    const {nonce}=await login.json();
     for(const type of ['csv','json']){
-      const res=await fetch(url+'/api/export?from='+prev+'&to='+next+'&format='+type,{headers:{cookie:login.headers.get('set-cookie').split(';')[0]}});
+      const res=await fetch(url+'/api/export?from='+prev+'&to='+next+'&format='+type,{headers:{'X-DoDiet-Session':nonce,cookie:login.headers.get('set-cookie').split(';')[0]}});
       assert.equal(res.status,200);
       assert.match(res.headers.get('content-disposition'),/^attachment/);
       assert.equal(res.headers.get('cache-control'),'no-store');

@@ -1,5 +1,8 @@
 import { meals, nutrients, labels, shift, validDay, sum, portion, recipeFood } from './shared.js';
 
+import {importer} from './recipe-import.js';
+import {schedule} from './calendar.js';
+
 const week = [[1,'Mon'],[2,'Tue'],[3,'Wed'],[4,'Thu'],[5,'Fri'],[6,'Sat'],[0,'Sun']];
 const mealOptions = meal => meals.map(m=>`<option ${m===meal?'selected':''}>${m}</option>`).join('');
 const weekdays = days => days.length===7 ? 'Every day' : week.filter(([n])=>days.includes(n)).map(([,s])=>s).join(', ');
@@ -8,6 +11,8 @@ const civilDate = day => new Date(day+'T12:00Z').getUTCDay();
 export function planner(ui) {
   const { $, modal, esc, icon, fmt, display, dateText, today, errorArea, notify, showError, api, render,
     openModal, submitForm, confirmDelete, defaultMeal, portionText, microRows, logForm }=ui;
+  const calendar=schedule(ui,editor,review);
+  const startImport=importer(ui,editor);
   const recipeLabel = food => `Recipe · ${fmt(food.kcal/food.servings)} kcal per serving${food.yieldG ? ' · '+fmt(food.yieldG/food.servings,2)+' g':''}`;
   const nutrition = n => `<div class="nutrition">${nutrients.map(k=>
     `<div><small>${labels[k]}</small><b>${display(n[k],k)}</b></div>`).join('')}</div>`;
@@ -18,22 +23,30 @@ export function planner(ui) {
     return `<div class="plan-actions ${foods?'library-actions':''}">
       ${foods ? `<button data-recipe>${icon('recipe',18)} New recipe</button>` :
         `<button data-copy>${icon('copy',18)} Copy meal</button>`}
+      ${foods?`<button data-import>${icon('arrow-right',18)} Import recipe</button>
+        <button data-combos>${icon('book-open',18)} Saved meals</button>`:`<button data-calendar>${icon('calendar-days',18)} Meal plan</button>`}
       <button data-repeats>${icon('repeat',18)} Repeat meals</button>
     </div>`;
   }
-  function dueRows(rules,meal) {
-    return rules.filter(r=>r.meal===meal).map(rule=>`<button class="due" data-due="${rule.id}">
-      ${icon('repeat',18)}<span class="plan-name"><b>${esc(rule.name)}</b><small>Scheduled · ${display(sum(rule.items).kcal,'kcal')}</small></span>
+  function dueRows(rules,meal,planned=false) {
+    return rules.filter(r=>r.meal===meal).map(rule=>`<button class="due" data-${planned?'planned':'due'}="${rule.id}">
+      ${icon(planned?'calendar-days':'repeat',18)}<span class="plan-name"><b>${esc(rule.name)}</b><small>${planned?'Planned':'Scheduled'} · ${display(sum(rule.items).kcal,'kcal')}</small></span>
       Review ${icon('chevron-right',16)}</button>`).join('');
   }
   function bind(root,data) {
     $('[data-repeats]',root).onclick=()=>repeats(data);
     if(data) {
+      $('[data-calendar]',root).onclick=()=>calendar.calendar();
+      root.querySelectorAll('[data-planned]').forEach(b=>b.onclick=()=>review(data.planned.find(r=>r.id===+b.dataset.planned),data,true));
       $('[data-copy]',root).onclick=()=>copyMeal(data.day);
       root.querySelectorAll('[data-due]').forEach(b=>b.onclick=()=>review(data.due.find(r=>r.id===+b.dataset.due),data));
-    } else $('[data-recipe]',root).onclick=()=>editor(true);
+    } else {
+      $('[data-recipe]',root).onclick=()=>editor(true);
+      $('[data-combos]',root).onclick=()=>calendar.saved();
+      $('[data-import]',root).onclick=startImport;
+    }
   }
-  function review(rule,{day,entries}) {
+  function review(rule,{day,entries},planned=false,back) {
     const overlap=rule.items.filter(item=>entries.some(e=>e.meal===rule.meal && e.food.id===item.food.id));
     openModal('Review meal',`<form class="review-plan">
       <div class="plan-name"><h3>${esc(rule.name)}</h3><small>${rule.meal} · ${dateText(day,{dateStyle:'medium'})}</small></div>
@@ -42,7 +55,7 @@ export function planner(ui) {
       ${overlap.length?`<p class="overlap">Already in ${rule.meal.toLowerCase()} · ${overlap.map(i=>esc(i.food.name)).join(', ')}. Logging adds another portion.</p>`:''}
       <p>Nothing is logged until you confirm. Skipping affects only this date.</p>
       ${errorArea}<div class="actions"><button class="outline" type="button">Skip this date</button>
-      <button class="primary">Log meal</button></div></form>`);
+      <button class="primary">Log meal</button></div></form>`,back);
     const form=$('form',modal);
     let busy=false;
     async function decide(action) {
@@ -51,9 +64,9 @@ export function planner(ui) {
       const skip=$('.outline',form);
       skip.disabled=true;
       try {
-        await api('repeats/'+rule.id+'/decide','POST',{action,day,revision:rule.revision});
+        await api((planned?'planned/':'repeats/')+rule.id+'/decide','POST',{action,day,revision:rule.revision});
         if(form.isConnected) modal.close();
-        await render();
+        if(back) {await render();await back();} else await render();
         notify(action==='log'?'Added to '+rule.meal.toLowerCase():'Skipped for '+dateText(day));
       } finally {busy=false;skip.disabled=false;}
     }
@@ -181,15 +194,24 @@ export function planner(ui) {
   function editor(recipe,model,options={}) {
     const start=model?.start || options.start || ui.day();
     const days=model?.weekdays || (options.items ? [civilDate(ui.day())] : week.map(([d])=>d));
-    const path=(recipe?'recipes':'repeats')+(model?'/'+model.id:'');
+    const kind=options.kind||(recipe?'recipes':'repeats'),combo=kind==='combos',planned=kind==='planned';
+    const path=kind+(model?'/'+model.id:'');
     const items=model ? model.items.map((item,keep)=>({...item,keep})) : [...(options.items||[])];
-    const label=recipe?'recipe':'repeat';
+    const label=recipe?'recipe':combo?'combination':planned?'plan':'repeat';
     openModal((model?'Edit ':'New ')+label,`<form class="plan-editor">
-      <label>${recipe?'Recipe':'Repeat'} name<input name="title" maxlength="100" placeholder="${recipe?'e.g. Blueberry oats':'e.g. Weekday breakfast'}" value="${esc(model?.name||'')}" required></label>
+      <label>${recipe?'Recipe':combo||planned?'Meal':'Repeat'} name<input name="title" maxlength="100" placeholder="${recipe?'e.g. Blueberry oats':'e.g. Weekday breakfast'}" value="${esc(model?.name||options.name||'')}" required></label>
       ${recipe ? `<div class="fields">
-        <label>Servings per batch<input name="servings" type="number" step="any" inputmode="decimal" required min="0.001" max="10000" value="${model?.servings??1}"></label>
+        <label>Servings per batch<input name="servings" type="number" step="any" inputmode="decimal" required min="0.001" max="10000" value="${model?.servings??options.servings??1}"></label>
         <label>Finished weight (g)<input name="yieldG" type="number" step="any" inputmode="decimal" min="0.001" max="100000" placeholder="Optional" value="${model?.yieldG??''}"></label></div>
-        <small>Weigh the whole finished batch without its container to log by grams or servings.</small>` :
+        <small>Weigh the whole finished batch without its container to log by grams or servings.</small>
+        ${options.hint?`<small>Source yield · ${esc(options.hint)}. Verify servings and finished weight.</small>`:''}
+        <div class="scale-row"><label>Batch multiplier<input name="factor" type="number" min="0.01" max="100" step="any" value="2" inputmode="decimal"></label>
+        <button class="outline" type="button" data-scale>Scale batch</button>
+        ${model?'<button type="button" class="outline" data-duplicate>Duplicate</button>':''}</div>
+        <small>Scaling changes all quantities, servings and estimated yield. Reweigh after cooking. Duplicate copies the saved version.</small>` :
+        combo?'':planned?`<div class="fields"><label>Plan date${dateInput('day',model?.day||options.date)}</label>
+        <label>Meal<select name="meal">${mealOptions(model?.meal||defaultMeal())}</select></label></div>
+        <small>Save this plan, then choose Log meal after eating.</small>`:
         `<div class="fields"><label>Start date${dateInput('start',start)}</label>
         <label>Meal<select name="meal">${mealOptions(model?.meal || options.meal || defaultMeal())}</select></label></div>
         <fieldset class="weekdays"><legend>Repeat on</legend><div>${week.map(([n,s])=>
@@ -202,7 +224,7 @@ export function planner(ui) {
       </section>
       <div class="preview-plan" aria-live="polite"></div>
       <small>Portions and nutrition are saved with this ${label}. Replace an item to use a newer version. Older diary entries stay unchanged.</small>
-      ${errorArea}<div class="actions">${model&&!options.meal?`<button type="button" class="remove">${icon('trash-2',16)} ${recipe?'Delete':'Stop'}</button>`:''}
+      ${errorArea}<div class="actions">${model&&!options.meal?`<button type="button" class="remove">${icon('trash-2',16)} ${kind==='repeats'?'Stop':'Delete'}</button>`:''}
         <button class="primary">Save ${label}</button></div>
     </form>`,options.back);
     const form=$('.plan-editor',modal), f=form.elements;
@@ -254,7 +276,7 @@ export function planner(ui) {
         const list=await api('foods?'+new URLSearchParams({q:search.value,ingredients:recipe?'1':'0'}));
         if(seq!==query || !form.isConnected) return;
         results.innerHTML=list.map((food,i)=>`<button type="button" data-use="${i}">
-          <span class="plan-name"><b>${esc(food.name)}</b><small>${food.recipe?recipeLabel(food):`${food.revision?'My foods':'USDA'} · ${fmt(food.kcal)} kcal / ${fmt(food.base,2)} ${food.measure||'g'}`}</small></span>${icon('plus',16)}</button>`).join('')
+          <span class="plan-name"><b>${esc(food.name)}</b><small>${food.recipe?recipeLabel(food):`${food.revision?'My foods':food.localName?esc(food.localName)+' · USDA':'USDA'} · ${fmt(food.kcal)} kcal / ${fmt(food.base,2)} ${food.measure||'g'}`}</small></span>${icon('plus',16)}</button>`).join('')
           || '<p>No matches. Save a new food in Foods first.</p>';
         results.querySelectorAll('button').forEach(b=>b.onclick=()=>{
           const food=list[b.dataset.use], unit=food.revision && food.units.length>1?1:0;
@@ -273,10 +295,35 @@ export function planner(ui) {
     };
     search.oninput=()=>{clearTimeout(timer);query++;results.textContent='Searching…';timer=setTimeout(find,130);};
     search.onkeydown=e=>{if(e.key==='Enter'){e.preventDefault();clearTimeout(timer);find();}};
-    if(recipe) f.servings.oninput=f.yieldG.oninput=update;
+    if(recipe) {
+      f.servings.oninput=f.yieldG.oninput=update;
+      $('[data-scale]',form).onclick=()=>{
+        const factor=number('factor'),scaled=n=>+(n*factor).toFixed(8);
+        if(!items.length||!factor||!f.factor.reportValidity()||!number('servings')||
+            scaled(number('servings'))>10000||scaled(number('servings'))<0.001||
+            (number('yieldG')!=null&&(scaled(number('yieldG'))>100000||scaled(number('yieldG'))<0.001))||
+            items.some(i=>scaled(i.amount)<0.001||scaled(i.amount)>100000||
+              portion(i.food,scaled(i.amount),i.unit).grams>100000))
+          return showError(Error('Add ingredients and check the scaled quantities.'),form);
+        f.servings.value=scaled(number('servings'));
+        if(number('yieldG')!=null) f.yieldG.value=scaled(number('yieldG'));
+        for(const item of items) item.amount=scaled(item.amount);
+        f.factor.value=1;
+        redraw();notify('Scaled preview · save to keep');
+      };
+      if(model) $('[data-duplicate]',form).onclick=async e=>{
+        const button=e.currentTarget;
+        button.disabled=true;
+        try {
+          const saved=await api(path+'/duplicate','POST',{revision:model.revision});
+          const copy=await api('recipes/'+saved.id);
+          if(form.isConnected) {await render();editor(true,copy);notify('Saved a separate copy');}
+        } catch(e){showError(e,form);} finally {button.disabled=false;}
+      };
+    }
     redraw();
     if($('.remove',form)) $('.remove',form).onclick=()=>confirmDelete(label,
-      (recipe?'Remove ':'Stop repeating ')+model.name+'? Existing diary entries will stay in place.',
+      (kind==='repeats'?'Stop repeating ':'Remove ')+model.name+'? Existing diary entries will stay in place.',
       path,model.revision,()=>editor(recipe,model,options));
     submitForm(form,async fields=>{
       if(!items.length) throw new Error(recipe?'Add at least one ingredient.':'Add at least one item.');
@@ -284,10 +331,15 @@ export function planner(ui) {
         items:items.map(({food,keep,entryId,entryRevision,amount,unit})=>
           ({foodId:food.id,foodRevision:food.revision,keep,entryId,entryRevision,amount,unit}))};
       if(recipe) Object.assign(data,{servings:number('servings'),yieldG:number('yieldG')});
-      else Object.assign(data,{start:fields.get('start'),weekdays:fields.getAll('weekday').map(Number),
+      else if(planned) Object.assign(data,{day:fields.get('day'),meal:fields.get('meal'),
+        comboId:options.combo?.id,comboRevision:options.combo?.revision});
+      else if(!combo) Object.assign(data,{start:fields.get('start'),weekdays:fields.getAll('weekday').map(Number),
         meal:fields.get('meal'),active:fields.has('active')});
       const saved=await api(path,model?'PUT':'POST',data);
       if(!form.isConnected) return;
+      if(options.done) {
+        await render();await options.done(data.day);notify(planned?'Planned for '+dateText(data.day):'Combination saved');return;
+      }
       if(recipe && options.meal) {
         await render();
         return logForm(saved,options.meal,null,options.after);

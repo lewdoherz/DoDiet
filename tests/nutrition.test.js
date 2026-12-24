@@ -1,3 +1,4 @@
+import {legacy} from './legacy.js';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { randomBytes } from 'node:crypto';
@@ -61,6 +62,7 @@ test('lookups require an authenticated POST, check private foods before OFF and 
   const post=(path,data)=>fetch(origin+'/api/'+path,{headers,body:JSON.stringify(data),method:'POST'});
   assert.equal((await post('barcode',{code,external:true})).status,401);
   const auth=await post('setup',{password:randomBytes(20).toString('hex')});
+  headers['X-DoDiet-Session']=(await auth.json()).nonce;
   headers.Cookie=auth.headers.get('set-cookie').split(';')[0];
   assert.equal((await post('barcode',{code:'123',external:true})).status,400);
   assert.equal((await (await post('barcode',{code})).json()).kind,'local-miss');
@@ -123,6 +125,7 @@ test('a v1 snapshot restores without rewriting old food records or previous entr
   let db=openDatabase(path);
   const password=randomBytes(16).toString('hex');
   await setPassword(db,password);
+  legacy(db);
   db.exec('DROP TRIGGER remove_time; DROP TABLE journal; DROP TABLE entry_times; DROP TABLE favorites; DROP TABLE dashboard; DROP TABLE target_log;');
   db.exec('ALTER TABLE targets DROP COLUMN ratios; DROP TABLE recipes; DROP TABLE repeats; DROP TABLE decisions; DROP TABLE copies; DROP TABLE profile;');
   db.exec('DROP INDEX foods_gtin; ALTER TABLE foods DROP COLUMN gtin; ALTER TABLE foods DROP COLUMN barcode; ALTER TABLE foods DROP COLUMN source; ALTER TABLE foods DROP COLUMN measure; ALTER TABLE foods DROP COLUMN micros; ALTER TABLE targets DROP COLUMN micros; PRAGMA user_version=1;');
@@ -135,7 +138,7 @@ test('a v1 snapshot restores without rewriting old food records or previous entr
   script('restore',dest);
   for (const file of [path,join(dest,'diary.sqlite')]) {
     db=openDatabase(file);
-    assert.equal(db.prepare('PRAGMA user_version').get().user_version,5);
+    assert.equal(db.prepare('PRAGMA user_version').get().user_version,6);
     assert.equal(db.prepare('SELECT snapshot FROM entries').get().snapshot,old);
     assert.ok(await verify(owner(db),password));
     assert.equal(run(db,'targets').kcal,2350);

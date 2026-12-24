@@ -1,6 +1,6 @@
 # Deploy one private DoDiet instance
 
-For the existing Oracle Cloud VM or another Linux VPS. These are operator instructions for an approved target. No provisioning or paid services are required by the app. The example assumes systemd, a supported 64-bit Oracle Linux or Ubuntu release, local persistent disk, an existing DNS name and an HTTPS proxy on the same host.
+For an existing Linux VPS using systemd. For containers use [the Docker and Caddy upgrade guide](containers.md). These are operator instructions for an approved target. No provisioning or paid services are required by the app. The example assumes systemd, a supported 64-bit Oracle Linux or Ubuntu release, local persistent disk, an existing DNS name and an HTTPS proxy on the same host.
 
 ## 1. Check the host before changing anything
 
@@ -19,7 +19,7 @@ command -v node || true
 command -v caddy || true
 ```
 
-Check for a spare loopback port (3187 by default), free disk for the DB and two snapshot copies, and enough RAM for Node plus a 64 MiB scrypt operation. Password checks are serialized. Measure actual load on the host. The server is a single process with one writer. Use a local filesystem for SQLite.
+Check for a spare loopback port (3187 by default), free disk for the DB and two snapshot copies, and enough RAM for Node plus up to two simultaneous 64 MiB scrypt operations. Measure actual load on the host. The server is a single process with one writer. Use a local filesystem for SQLite.
 
 Node 24 Linux binaries are available for both **x86_64 → x64** and **aarch64 → arm64**. Check OS requirements against [Node platform support](https://github.com/nodejs/node/blob/v24.x/BUILDING.md) and select the corresponding [official Node archive](https://nodejs.org/en/download/archive/v24.24.0). Use a current patched 24.x. Verify the archive using the distributor’s signed checksums. No compilation, container engine or npm install is required.
 
@@ -28,8 +28,8 @@ Node 24 Linux binaries are available for both **x86_64 → x64** and **aarch64 �
 Build a release archive from a clean checkout with GNU tar using this explicit file list. Do not upload a development directory, personal data or test tooling.
 
 ```sh
-tar --mode='u=rwX,go=rX' --owner=0 --group=0 -czf dodiet-0.5.0.tar.gz package.json server.js README.md lib public scripts deploy tests
-tar -tzf dodiet-0.5.0.tar.gz
+tar --mode='u=rwX,go=rX' --owner=0 --group=0 -czf dodiet-0.6.0.tar.gz package.json server.js README.md lib public scripts deploy tests
+tar -tzf dodiet-0.6.0.tar.gz
 ```
 
 Use SCP to the approved SSH alias, and verify SHA-256 on the destination against the laptop. The examples use `diary-vps` as a placeholder. The following server commands assume a **new installation** and unoccupied service, user and directory names. For an update, stage a new release separately, make and verify a backup first, stop the service for the switch and retain the previous version for rollback. Never overwrite the data directory with a release.
@@ -39,7 +39,7 @@ Install a verified Node archive in a dedicated directory or change the unit and 
 ```sh
 sudo install -d -m 0755 /opt/dodiet-node /opt/dodiet
 sudo tar --no-same-owner --strip-components=1 -xJf "$NODE_ARCHIVE" -C /opt/dodiet-node
-sudo tar --no-same-owner --no-same-permissions -xzf dodiet-0.5.0.tar.gz -C /opt/dodiet
+sudo tar --no-same-owner --no-same-permissions -xzf dodiet-0.6.0.tar.gz -C /opt/dodiet
 sudo chmod -R go-w /opt/dodiet /opt/dodiet-node
 sudo useradd --system --user-group --home-dir /var/lib/dodiet --shell "$(command -v nologin)" dodiet
 sudo install -d -m 0700 -o dodiet -g dodiet /var/lib/dodiet
@@ -72,11 +72,11 @@ The service reads `DODIET_ORIGIN=https://diary.example.com`. Set a different `PO
 curl -fsS -H 'Host: diary.example.com' -H 'X-Forwarded-Proto: https' http://127.0.0.1:3187/api/session
 ```
 
-Expect `{"signedIn":false,"setup":false}`. A production start fails without the configured HTTPS origin or owner. To recover access, stop the service, run the same password command with `--reset`, then restart. Check `sudo journalctl -u dodiet -n 50 --no-pager` for errors.
+Expect `{"signedIn":false,"setup":false}`. A production start fails without the configured HTTPS origin or owner. To recover the owner account, stop the service, run the same password command with `--reset`, then restart. Check `sudo journalctl -u dodiet -n 50 --no-pager` for errors.
 
 ## 4. Route HTTPS
 
-Use the existing trusted reverse proxy where possible. Preserve the original Host header, overwrite X-Forwarded-Proto with the actual HTTPS scheme, and disable caching and access logs that include diary dates and search queries. Do not serve the project as a file directory. Restrict access to a private network or VPN if one already connects both devices. Otherwise use a dedicated HTTPS hostname and the owner sign-in. Avoid conflicting changes to other sites.
+Use the existing trusted reverse proxy where possible. Preserve the original Host header, overwrite X-Forwarded-Proto with the actual HTTPS scheme, and disable caching and access logs that include diary dates and search queries. Do not serve the project as a file directory. Restrict access to a private network or VPN if one already connects both devices. Otherwise use a dedicated HTTPS hostname and the app’s individual sign-ins. Avoid conflicting changes to other sites.
 
 For Caddy, merge the [sample site block](Caddyfile) with the existing configuration after changing its hostname. Do not replace other sites or start a second proxy on occupied ports. Validate the whole config before reloading. Review [Caddy reverse proxy](https://caddyserver.com/docs/caddyfile/directives/reverse_proxy) and [automatic HTTPS](https://caddyserver.com/docs/automatic-https) for certificate prerequisites. For public automatic HTTPS, check DNS A/AAAA records and the intended HTTP/HTTPS ingress in both OCI networking and the host firewall. Never open 3187 to the network. No firewall changes are included here.
 

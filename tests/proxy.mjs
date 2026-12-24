@@ -39,9 +39,10 @@ try {
   caddy = spawn('caddy',['run','--config','Caddyfile'],opts);
   let logs = '';
   caddy.stderr.on('data', bytes=>logs+=bytes);
+  let nonce='';
   const call = (path,data,cookie='') => new Promise((resolve,reject) => {
     const req = request(origin+'/api/'+path,{
-      ca,method:data?'POST':'GET',headers:{origin,'content-type':'application/json',cookie}
+      ca,method:data?'POST':'GET',headers:{origin,'X-DoDiet-Session':nonce,'content-type':'application/json',cookie}
     }, res => {
       let body = '';
       res.on('data',bytes=>body+=bytes);
@@ -58,6 +59,7 @@ try {
   assert.equal((await call('setup',{password})).code,403);
   const login = await call('login',{password});
   assert.equal(login.code,200);
+  nonce=JSON.parse(login.body).nonce;
   const set = login.headers['set-cookie'][0];
   assert.match(set,/^__Host-dodiet=.*HttpOnly; SameSite=Strict; Secure/);
   const cookie = set.split(';')[0];

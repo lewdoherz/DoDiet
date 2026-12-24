@@ -5,7 +5,8 @@ import { randomBytes, createHash } from 'node:crypto';
 import { execFileSync } from 'node:child_process';
 import { join } from 'node:path';
 import { tmpdir } from 'node:os';
-import { openDatabase, setPassword, owner, verify } from '../lib/db.js';
+import { openDatabase, setPassword, owner, verify, scope } from '../lib/db.js';
+import {authenticate,family} from '../lib/accounts.js';
 import { diary } from '../lib/diary.js';
 import { archiveName, archiveTime, retention, seal, upload, recover } from '../scripts/drive-backup.js';
 
@@ -113,6 +114,16 @@ test('live WAL to encrypted remote, isolated monthly restore and cleanup',
   run('favorites',{id:'c1',favorite:true},'PUT');
   run('dashboard',{panels:['goal'],charts:[{keys:['kcal','weight'],window:7,name:'Test',style:'line',pin:true}],completeOnly:true,revision:0},'PUT');
   run('entries',{day:'2025-01-02',foodId:'c1',foodRevision:1,amount:2,unit:1,meal:'Lunch',time:'12:34'});
+  const invitation=family(db,1,'POST',{action:'invite',username:'guest',revision:0});
+  const login={username:'guest',password:randomBytes(20).toString('hex')};
+  const member=await authenticate(db,'activate',{...login,code:invitation.code});
+  const another=scope(db,member.row.id);
+  const meal={name:'Synthetic combo',items:[{foodId:'173944',amount:90,unit:0}]};
+  const save=(path,data,method='POST')=>diary(another,method,new URL('/api/'+path,'http://local'),data);
+  save('combos',meal);
+  save('planned',{...meal,day:'2025-01-03',meal:'Breakfast'});
+  save('cycle',{day:'2025-01-03',revision:0,cycle:{training:2300,rest:2100,week:Array(7).fill('rest')},
+    special:{mode:'training',kcal:null}},'PUT');
   const prior=process.env.DODIET_DATA;
   try { process.env.DODIET_DATA=live;seal(cfg); }
   finally { if(prior===undefined) delete process.env.DODIET_DATA;else process.env.DODIET_DATA=prior; }
@@ -133,7 +144,8 @@ test('live WAL to encrypted remote, isolated monthly restore and cleanup',
   assert.ok(await verify(owner(copy),password));
   assert.deepEqual(copy.prepare('SELECT barcode,gtin,micros FROM foods').get(),db.prepare('SELECT barcode,gtin,micros FROM foods').get());
   assert.equal(copy.prepare('SELECT micros FROM targets').get().micros,'{"calcium":900}');
-  for(const table of ['entries','targets','profile','recipes','repeats','decisions','copies','journal','dashboard','target_log','entry_times','favorites'])
+  assert.equal((await authenticate(copy,'login',login)).row.id,member.row.id);
+  for(const table of ['accounts','combos','planned','cycles','overrides','entries','targets','profile','recipes','repeats','decisions','copies','journal','dashboard','target_log','entry_times','favorites'])
     assert.deepEqual(copy.prepare('SELECT * FROM '+table).all(),db.prepare('SELECT * FROM '+table).all());
   copy.close();
   stored.data[stored.data.length-1]^=1;
