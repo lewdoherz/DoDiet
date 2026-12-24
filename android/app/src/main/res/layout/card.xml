@@ -1,0 +1,18 @@
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:id="@+id/card" android:layout_width="match_parent" android:layout_height="match_parent"
+    android:gravity="center_vertical" android:orientation="vertical" android:padding="14dp" android:background="@drawable/panel">
+    <TextView android:id="@+id/title" android:layout_width="match_parent" android:layout_height="wrap_content"
+        android:text="DoDiet" android:textSize="13sp" android:textColor="#A5E4D4" android:textStyle="bold" />
+    <TextView android:id="@+id/detail" android:layout_width="match_parent" android:layout_height="0dp" android:layout_weight="1"
+        android:text="Open diary" android:gravity="center_vertical" android:textColor="#FFFFFF" android:textSize="15sp" />
+    <LinearLayout android:layout_width="match_parent" android:layout_height="44dp" android:orientation="horizontal">
+        <TextView android:id="@+id/action0" android:layout_width="0dp" android:layout_height="match_parent" android:layout_weight="1"
+            android:layout_marginHorizontal="2dp" android:gravity="center" android:textColor="#FFFFFF" android:textSize="13sp" android:background="@drawable/chip" />
+        <TextView android:id="@+id/action1" android:layout_width="0dp" android:layout_height="match_parent" android:layout_weight="1"
+            android:layout_marginHorizontal="2dp" android:gravity="center" android:textColor="#FFFFFF" android:textSize="13sp" android:background="@drawable/chip" />
+        <TextView android:id="@+id/action2" android:layout_width="0dp" android:layout_height="match_parent" android:layout_weight="1"
+            android:layout_marginHorizontal="2dp" android:gravity="center" android:textColor="#FFFFFF" android:textSize="13sp" android:background="@drawable/chip" />
+        <TextView android:id="@+id/action3" android:layout_width="0dp" android:layout_height="match_parent" android:layout_weight="1"
+            android:layout_marginHorizontal="2dp" android:gravity="center" android:textColor="#FFFFFF" android:textSize="13sp" android:background="@drawable/chip" />
+    </LinearLayout>
+</LinearLayout>

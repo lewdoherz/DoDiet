@@ -84,7 +84,7 @@ try {
   const install = await session.send('Page.getInstallabilityErrors');
   assert.deepEqual(install.installabilityErrors,[]);
   await phone.evaluate(()=>navigator.serviceWorker.ready.then(()=>true));
-  assert.deepEqual(await phone.evaluate(async()=> (await (await caches.open('dodiet-offline-09')).keys()).map(r=>new URL(r.url).pathname).sort()),
+  assert.deepEqual(await phone.evaluate(async()=> (await (await caches.open('dodiet-offline-10')).keys()).map(r=>new URL(r.url).pathname).sort()),
     ['/dm-sans.woff2','/mark.svg','/offline.html','/offline.js','/style.css','/v9.css']);
   console.log('Passed Chrome installability and manifest checks.');
   await field(phone,'password').fill(password);

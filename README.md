@@ -2,7 +2,15 @@
 
 A private, invite-only food diary for individuals and families. Each account has its own data across Android and desktop. One Node process, one SQLite database, no runtime npm install, login provider or build step. Public barcode searches and recipe URL imports are opt-in. See the [container upgrade and rollback guide](deploy/containers.md) before upgrading an existing installation.
 
-## New in 0.9
+## New in 1.0
+
+[Android setup, sync, privacy and build guide](docs/android.md)
+
+* One optional native Android app combines the web diary, Health Connect, private reminders, biometrics and four widgets. The PWA and desktop browser still work independently.
+* **Account → Connected devices** pairs and revokes devices. Health access, widget values and transfers in both directions start off.
+* **Diary → Readings & sources** reconciles manual and device measurements. **Diary → Energy → Energy settings** offers dated tracker adjustments. Existing budgets are preserved on upgrade.
+
+## From 0.9
 
 See [tracking, reporting, nutrition and offline use](docs/progress.md) for the full guide and limits.
 
@@ -158,7 +166,7 @@ On Android, open the hosted HTTPS address in Chrome. Use **⋮ → Add to Home s
 
 The database includes all accounts’ password hashes and hashed one-time codes. The SQLite files themselves are plaintext. Keep the directory and host protected and store encrypted backups off the server. Sessions are in memory. DoDiet uses salted scrypt, random HttpOnly SameSite cookies, same-origin checks, and per-name and global sign-in throttles. Production requires the exact HTTPS host and a trusted proxy supplying the forwarded scheme. See [OWASP password storage](https://cheatsheetseries.owasp.org/cheatsheets/Password_Storage_Cheat_Sheet.html) and [session guidance](https://cheatsheetseries.owasp.org/cheatsheets/Session_Management_Cheat_Sheet.html).
 
-Before upgrading, take and verify an encrypted snapshot. Update the separately installed snapshot and restore tools on both the VPS and recovery computer before upgrading the app. The v0.9 tools accept versions 1 through 8. Schema 8 adds private health records, media, wellness settings, annotations and import and sync receipts. Schema 7 adds dated energy settings, activities, fasting and tracking revisions. Schema 6 adds account ownership, household credentials, combinations, planned meals and dated target schedules. Use `node scripts/rehearse.js /private/staging/before.sqlite` on a verified standalone v5, v6, v7 or v8 snapshot to check migration in isolation. Schema 5 adds separate journal, entry time, favorite, target history and dashboard tables without changing previous records. Restoring leaves the file at its original version. The application upgrades it on first open. Schema 3 adds recipes, repeats, decisions, copies and profile tables. Schema 4 adds a nullable ratio preference to targets. Existing gram goals and diary history remain intact. For rollback, stop writes, preserve the entire current database with its sidecars and use the previous app with a verified pre-upgrade snapshot in a fresh directory. Older servers reject newer databases. Preserve any newer entries separately. See [Drive backup and recovery](deploy/drive-backups.md).
+Before upgrading, take and verify an encrypted snapshot. Update the separately installed snapshot and restore tools on both the VPS and recovery computer before upgrading the app. The 1.0 tools accept versions 1 through 9. Schema 9 adds paired devices, source measurements and selection rules. Schema 8 adds private health records, media, wellness settings, annotations and import and sync receipts. Schema 7 adds dated energy settings, activities, fasting and tracking revisions. Schema 6 adds account ownership, household credentials, combinations, planned meals and dated target schedules. Use `node scripts/rehearse.js /private/staging/before.sqlite` on a verified standalone v5, v6, v7, v8 or v9 snapshot to check migration in isolation. Schema 5 adds separate journal, entry time, favorite, target history and dashboard tables without changing previous records. Restoring leaves the file at its original version. The application upgrades it on first open. Schema 3 adds recipes, repeats, decisions, copies and profile tables. Schema 4 adds a nullable ratio preference to targets. Existing gram goals and diary history remain intact. For rollback, stop writes, preserve the entire current database with its sidecars and use the previous app with a verified pre-upgrade snapshot in a fresh directory. Older servers reject newer databases. Preserve any newer entries separately. See [Drive backup and recovery](deploy/drive-backups.md).
 
 ## Testing
 
@@ -171,7 +179,7 @@ node --test tests/*.test.js
 This uses isolated test databases. Set `TEST_AGE=1` with `age` and `age-keygen` on PATH to run the encrypted backup test too. The optional checks use local processes and temporary data.
 
 - `node tests/nutrition.mjs` exercises v0.8 with sample data using the same Chromium settings as the other browser tests. Other suites include `features.mjs`, `household.mjs`, `dashboard.mjs` and `energy.mjs` in `tests/`.
-- `node tests/progress.mjs` covers v0.9 workflows at multiple screen sizes. `node tests/upgrade.mjs --from-v8` rehearses the exact previous version.
+- `node tests/progress.mjs` covers v0.9 workflows at multiple screen sizes. `node tests/upgrade.mjs --from-v8` tests 0.8. Use `--from-v9` to test the exact previous release. `node tests/devices.mjs` covers 1.0 phone and desktop controls.
 - `node tests/upgrade.mjs --from-v7` rehearses a populated 0.7 upgrade, restore, and rollback using Git and tar. Omit the flag to test the 0.6 migration instead.
 - `node tests/runtime.mjs` starts the minimal release from [the runtime manifest](deploy/runtime-files.txt) with a synthetic database, verifies all public assets and checks data persistence and session revocation after a process restart.
 - `node tests/proxy.mjs` requires Caddy and OpenSSL on PATH and tests a local HTTPS connection with a temporary certificate. It leaves system trust unchanged.

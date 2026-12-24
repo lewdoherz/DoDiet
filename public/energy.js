@@ -57,8 +57,10 @@ export function energyTools({$,modal,esc,icon,fmt,dateText,errorArea,notify,api,
       <div class="energy-lines"><h3>Where the estimate comes from</h3>
         <small>${source}${e.factor?' · Mifflin–St Jeor × '+e.factor:''}</small>
         ${line('Resting',kcal(e.resting))}${line('Usual activity',kcal(e.usual))}
-        ${line('Baseline',kcal(e.baseline))}${line('Extra activity',kcal(e.extra))}
-        <small>${e.baseline==null?'Save a profile in Targets, then choose it in settings. ':e.resting==null?'This older plan saved only a total. ':''}${e.included?'Already included · '+kcal(e.included)+'. ':''}No device data or separate digestion estimate. Missing activity adds nothing.</small>
+        ${line('Baseline',kcal(e.baseline))}${line(e.replaced!=null?'Manual extra · excluded':'Extra activity',kcal(e.extra))}
+        ${e.tracked!=null?line('Tracker active',kcal(e.tracked)):''}
+        ${e.replaced!=null?line('Replaced usual activity',kcal(e.replaced)):''}
+        <small>${e.baseline==null?'Save a profile in Targets, then choose it in settings. ':e.resting==null?'This older plan saved only a total. ':''}${e.included?'Already included · '+kcal(e.included)+'. ':''}${e.replaced!=null?'Tracker covers '+fmt(e.coverage*100,1)+'% of the day. Estimate = baseline − replaced activity + tracker active. Manual extra activity is excluded.':e.mode==='tracker'?'No usable tracker coverage. Using the dated baseline and manual extras.':e.mode==='adaptive'?'Adaptive target already includes activity. Device credit is off.':'Fixed estimate. Tracker readings are informational.'} Steps and workout sessions never add calories separately.</small>
       </div>
       <div class="energy-lines">${line('Daily target',kcal(e.budget))}
         ${line('Exercise credit · '+e.percent+'%',kcal(e.credit))}${line(e.remaining<0?'Over target':'Left to target',e.remaining==null?'—':kcal(Math.abs(e.remaining)))}
@@ -85,12 +87,15 @@ export function energyTools({$,modal,esc,icon,fmt,dateText,errorArea,notify,api,
         ${p?`<option value="profile">Use saved profile · ${kcal(p.baseline)}</option>`:''}
         <option value="off">Turn estimate off</option></select></label>
       <small>${p?'Using a profile saves a dated copy. Update it here after changing your profile.':'Save your details under Targets → Profile & energy first.'} <a href="#targets" data-targets>Open Targets</a></small>
+      <label>Activity method<select name="mode"><option value="fixed">Fixed baseline + manual extras</option>
+        <option value="tracker" ${e.mode==='tracker'?'selected':''}>Tracker-adjusted</option></select></label>
+      <small>Tracker mode replaces usual activity over reported intervals. With tracker data, all manual extras are excluded. Only a positive difference can increase your budget. To estimate an all-in target choose Adaptive maintenance.</small>
       <label>Add to daily target<select name="percent">${[0,25,50,75,100].map(v=>`<option value="${v}" ${v===e.percent?'selected':''}>${v?v+'% of extra activity':'Off · keep my target'}</option>`).join('')}</select></label>
       <small>Only count activity beyond your baseline. Fixed day overrides, scheduled targets and adaptive maintenance always skip this credit. Ratio-based macros follow the new target.</small>
       ${errorArea}<button class="primary">Save energy settings</button></form>`,()=>show(data,date));
     $('[data-targets]',modal).onclick=()=>modal.close();
     submitForm($('form',modal),async f=>{
-      await api('energy','PUT',{day:date,revision,profileRevision,source:f.get('source'),percent:+f.get('percent')});
+      await api('energy','PUT',{day:date,revision,profileRevision,source:f.get('source'),mode:f.get('mode'),percent:+f.get('percent')});
       await saved('',()=>open(date));
     });
   }

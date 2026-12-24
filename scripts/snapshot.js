@@ -12,7 +12,7 @@ const dataDir = dirname(databasePath);
 function check(db) {
   const version = db.prepare('PRAGMA user_version').get().user_version;
   if (db.prepare('PRAGMA integrity_check').get().integrity_check !== 'ok'
-    || ![1,2,3,4,5,6,7,8].includes(version) || !owner(db))
+    || ![1,2,3,4,5,6,7,8,9].includes(version) || !owner(db))
     throw new Error('Not a complete supported DoDiet database.');
   if (version >= 2) {
     db.prepare('SELECT micros,measure,barcode,source,gtin FROM foods LIMIT 1').get();
@@ -53,6 +53,19 @@ function check(db) {
       ) WHERE (day IS NULL)<>(end IS NULL) OR offset NOT BETWEEN -840 AND 840
         OR (following IS NOT NULL AND (end IS NULL OR end>following)) LIMIT 1`).get())
       throw new Error('Invalid fasting intervals.');
+  }
+  if(version>=9) {
+    for(const table of ['devices','sensor_days','measurement_rules']){
+      if(db.prepare('SELECT 1 FROM '+table+' t LEFT JOIN accounts a ON a.id=t.account WHERE a.id IS NULL OR a.invite IS NOT NULL LIMIT 1').get())
+        throw Error('Invalid device record owner.');
+    }
+    db.prepare('SELECT ownerRevision,id,name,state,secret,revision,generation,expires,challenge FROM devices LIMIT 1').get();
+    db.prepare('SELECT device,kind,day FROM sensor_days LIMIT 1').get();
+    db.prepare('SELECT day,revision FROM measurement_rules LIMIT 1').get();
+    if(db.prepare('SELECT 1 FROM measurement_rules WHERE NOT json_valid(settings) LIMIT 1').get() ||
+      db.prepare('SELECT 1 FROM sensor_days WHERE NOT json_valid(records) LIMIT 1').get() ||
+      db.prepare('SELECT 1 FROM devices WHERE NOT json_valid(settings) OR NOT json_valid(history) LIMIT 1').get())
+      throw Error('Invalid device records.');
   }
   if(version>=8) {
     for(const table of ['wellness','observations','progress','receipts','annotations']) {

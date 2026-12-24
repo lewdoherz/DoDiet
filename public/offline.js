@@ -89,7 +89,7 @@ function lock() {
       if(!('serviceWorker' in navigator))throw Error('Offline pages need service worker support.');
       await navigator.serviceWorker.register('/sw.js');
       await navigator.serviceWorker.ready;
-      const cache=await caches.open('dodiet-offline-09');
+      const cache=await caches.open('dodiet-offline-10');
       if(!await cache.match('/offline.html'))throw Error('Reopen the online app once for offline installation.');
       payload={...library,queue:[]};
     } else {

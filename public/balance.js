@@ -1,7 +1,7 @@
 import {estimate,plannedEnergy,splitMacros} from './shared.js';
 
 export const energyMetrics={
-  spent:['Estimated expenditure','kcal'],balance:['Intake minus expenditure','kcal'],
+  tracked:['Tracker activity','kcal'],replaced:['Replaced estimate','kcal'],spent:['Estimated expenditure','kcal'],balance:['Intake minus expenditure','kcal'],
   baseline:['Estimated baseline','kcal'],resting:['Resting energy','kcal'],usual:['Usual activity','kcal'],
   extra:['Extra activity','kcal'],included:['Included activity','kcal'],credit:['Exercise credit','kcal'],
   budget:['Energy target','kcal'],remaining:['Target minus intake','kcal'],
@@ -27,7 +27,7 @@ export function rescale(base,kcal) {
 
 // A profile snapshot is date-effective. A new Goal Rate carries its own baseline.
 // Old plans still have a total, but no breakdown can be inferred from that alone.
-export function energyDay(day,target,special,policy,activity,fasts,intake) {
+export function energyDay(day,target,special,policy,activity,fasts,intake,tracked=null) {
   const plan=target.plan;
   const usePlan=plan && (!policy.from || plan.start>policy.from);
   const fallback=!policy.from && target.adaptive;
@@ -38,10 +38,16 @@ export function energyDay(day,target,special,policy,activity,fasts,intake) {
   const percent=policy.percent??0;
   const sum=flag=>activity.filter(a=>a.extra===flag).reduce((n,a)=>n+a.kcal,0);
   const extra=sum(true),included=sum(false);
-  const spent=baseline==null?null:baseline+extra;
+  // A measured interval replaces the corresponding usual activity. It never stacks
+  // with workouts, step estimates, exercise imports or the all-in maintenance budget.
+  const mode=target.adaptive?'adaptive':policy.mode??'fixed';
+  const use=mode==='tracker'&&tracked!=null&&baseline!=null&&resting!=null;
+  const replaced=use?(baseline-resting)*tracked.coverage:null;
+  const delta=use?tracked.kcal-replaced:extra;
+  const spent=baseline==null?null:Math.round((baseline+delta)*1000)/1000;
   let reason=special.mode!=='auto'?'Date override':target.schedule?'Scheduled day':
-    target.adaptive?'All-in maintenance':!percent?'Credit off':!extra?'No extra activity':null;
-  const candidate=Math.round(extra*percent/100);
+    target.adaptive?'All-in maintenance':!percent?'Credit off':!(delta>0)?'No extra activity':null;
+  const candidate=Math.round(Math.max(0,delta)*percent/100);
   let targets=target;
   if(!reason && candidate) {
     const adjusted=target.kcal+candidate<=50000 && rescale(target,target.kcal+candidate);
@@ -49,7 +55,7 @@ export function energyDay(day,target,special,policy,activity,fasts,intake) {
     else reason='Outside target or macro limits';
   }
   const energy={source,from,factor,baseline,resting,usual:resting==null?null:baseline-resting,
-    spent,extra:activity.length?extra:null,included:activity.length?included:null,percent,
+    spent,mode,tracked:tracked?.kcal??null,coverage:tracked?.coverage??null,replaced,extra:activity.length?extra:null,included:activity.length?included:null,percent,
     credit:targets.exerciseCredit??0,reason,budget:targets.kcal,
     remaining:intake==null?null:targets.kcal-intake,balance:spent==null||intake==null?null:intake-spent,
     projected:projection(plan,day),fastHours:fasts.length?fasts.reduce((n,f)=>n+f.end-f.start,0)/3600000:null};

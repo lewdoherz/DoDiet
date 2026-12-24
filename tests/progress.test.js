@@ -66,7 +66,7 @@ test('private photo service, owner-only receipt, type and size limits, fresh med
   assert.throws(()=>b('progress/'+id),{status:404});
   assert.throws(()=>b('progress/'+id,{},'DELETE'),{status:409});
   assert.throws(()=>b('recovery'),{status:403});
-  assert.equal(a('recovery').schema,8);
+  assert.equal(a('recovery').schema,9);
   assert.throws(()=>a('progress',photo),{status:400});
   a('progress/'+id,{},'DELETE');
   const junk=Buffer.from(image,'base64');junk.write('EXIF',12);

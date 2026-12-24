@@ -1,3 +1,4 @@
+import {mobileTools} from './devices.js';
 import {bodyLog} from './body-log.js';
 import {lab} from './lab.js';
 import {organize} from './organize.js';
@@ -47,6 +48,7 @@ const tools = { prefs:()=>prefs,mealName,mealOptions,holdToast,download,customFo
   openModal, submitForm, confirmDelete, defaultMeal, portionText, microRows, logForm, day:()=>date,
   recipes:()=>{library={q:'',filter:'recipes'};return render();},
   diary:day=>{date=day;if(page==='diary')return render();location.hash='diary';} };
+const mobile=mobileTools(tools);
 const family=household(tools);
 const goalUI=goalTools(tools);
 const plans=planner(tools);
@@ -73,6 +75,7 @@ function showError(err, root = document) {
   else notify(err.message);
 }
 async function download(link) {
+  if(navigator.userAgent.includes('DoDietAndroid/1')){location.assign(link.href);return;}
   try {
     const active=identity;
     const response=await fetch(link.href,{headers:{'X-DoDiet-Session':active.nonce}});
@@ -129,7 +132,7 @@ function enter({nonce,username,admin}) {
       <span>${icon('user-round',19)}</span>${icon('chevron-down',16)}</button>
       <div class="menu card" hidden><strong>${esc(username)}</strong>
         ${admin?'<button id="family">Family accounts</button><button id="recovery">Backup status</button>':''}
-        <button id="reminders">Reminders</button><button id="offline">Offline diary</button><button id="import">Import CSV</button>
+        <button id="devices">Connected devices</button><button id="reminders">Reminders</button><button id="offline">Offline diary</button><button id="import">Import CSV</button>
         <button id="security">Password &amp; recovery</button><button id="logout">${icon('log-out',18)} Sign out</button></div>
     </div></div></header><div class="wrap" role="status" id="reminder-strip"></div><main class="wrap" id="content"></main>`;
   $('#quick-add').onclick = () => foodPicker(defaultMeal());
@@ -138,7 +141,7 @@ function enter({nonce,username,admin}) {
     $('.user').setAttribute('aria-expanded', String(!$('.menu').hidden));
   };
   automation.start();
-  for(const [key,open] of Object.entries({reminders:automation.setup,offline:()=>location.assign('/offline.html'),import:automation.importer,...(admin?{recovery:automation.recovery}:{})})){
+  for(const [key,open] of Object.entries({devices:mobile.devices,reminders:automation.setup,offline:()=>location.assign('/offline.html'),import:automation.importer,...(admin?{recovery:automation.recovery}:{})})){
     $('#'+key).onclick=()=>{$('.user').click();open();};
   }
   if(admin) $('#family').onclick=family.manage;
@@ -180,6 +183,16 @@ async function render() {
     prefs=settings;
     ({diary:renderDiary, foods:renderFoods, trends:reports.show, targets:renderTargets})[page](main, data);
     void automation.update();
+    if(page==='diary'&&key.startsWith('quick-')){
+      window.history.replaceState(null,'','#diary');
+      const action=key.slice(6);
+      if(action==='food')foodPicker(defaultMeal());
+      if(action==='barcode')scanForm(defaultMeal(),{q:'',filter:'all'});
+      if(action==='water'||action==='weight')$('[data-track="'+action+'"]',main)?.click();
+      if(action==='fast')$('[data-fasting]',main)?.click();
+      if(action==='devices')mobile.devices();
+      if(action==='reminders')automation.setup();
+    }
     if ($('#jump')) $('#jump').onchange = e => selectDate(e.target.value);
   } catch (err) {
     if (generation !== renderId) return;
@@ -282,7 +295,7 @@ function renderDiary(main, data) {
     </section>
     <div class="dashboard">${summary(data)}
     <div class="meals">${track.controls(data)}${energy.controls(data)}${plans.actions(false)}
-    <div class="v-actions shortcuts"><button data-logs>Health log</button><button data-photos>Progress photos</button><button data-insights>Nutrition insights</button></div>
+    <div class="v-actions shortcuts"><button data-logs>Health log</button><button data-sources>Readings &amp; sources</button><button data-photos>Progress photos</button><button data-insights>Nutrition insights</button></div>
     <div class="n-bar">${nutritionView.tools()}${data.entries.length?'<button data-select-many>Select entries</button>':''}</div>
     ${prefs.groups.map(({id:name},i) => {
       const entries = data.entries.filter(e => e.meal === name);
@@ -300,6 +313,7 @@ function renderDiary(main, data) {
     }).join('')}</div>
     </div>`;
   $('#today').onclick = () => selectDate(today());
+  $('[data-sources]',main).onclick=()=>mobile.sources(date,data.imperial);
   $('[data-logs]',main).onclick=()=>healthLog.open();
   $('[data-photos]',main).onclick=()=>healthLog.gallery();
   $('[data-insights]',main).onclick=()=>research.open(data);

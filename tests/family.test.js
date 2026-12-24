@@ -199,7 +199,7 @@ test('populated schema 5 upgrade preserves every original field, owner login, v5
   snapshot('backup',dir,'before.sqlite');db.close();
   execFileSync(process.execPath,['scripts/rehearse.js',join(dir,'before.sqlite')]);
   db=openDatabase(path);
-  assert.equal(db.prepare('PRAGMA user_version').get().user_version,8);
+  assert.equal(db.prepare('PRAGMA user_version').get().user_version,9);
   assert.ok(await verify(owner(db),pass));
   for(const [name,rows] of before) {
     assert.ok(rows.length,name);

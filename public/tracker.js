@@ -1,7 +1,8 @@
 import {body,unitFor} from './metrics.js';
 
 export function tracker({$,modal,esc,icon,fmt,dateText,errorArea,notify,api,render,openModal,submitForm},history) {
-  function controls({journal:{details:d},imperial}) {
+  function controls({journal:{details},resolved,imperial}) {
+    const d={...details,...resolved};
     const label=(k,fallback)=>{
       const {unit,scale}=unitFor(k,imperial);
       return d[k]==null?fallback:fmt(d[k]/scale,k==='water'&&!imperial?0:1)+' '+unit;

@@ -10,6 +10,8 @@ lib/energy.js
 lib/foods.json.gz
 lib/import.js
 lib/journal.js
+lib/mobile.js
+lib/sensors.js
 lib/plans.js
 lib/preferences.js
 lib/products.js
@@ -20,6 +22,7 @@ public/balance.js
 public/body-log.js
 public/calendar.js
 public/details.js
+public/devices.js
 public/dm-sans-license.txt
 public/dm-sans.woff2
 public/energy.css

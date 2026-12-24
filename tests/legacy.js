@@ -3,6 +3,7 @@
 export function legacy(db) {
   if(db.prepare('SELECT count(*) n FROM accounts').get().n!==1) throw Error('Use a single synthetic owner');
   db.exec(`BEGIN;
+    DROP TABLE devices; DROP TABLE sensor_days; DROP TABLE measurement_rules;
     DROP TABLE wellness; DROP TABLE observations; DROP TABLE annotations; DROP TABLE receipts; DROP TABLE progress;
     DROP TABLE energy_log; DROP TABLE activity_log; DROP TABLE fasts; DROP TABLE tracking_state;
     DROP TABLE accounts; DROP TABLE combos; DROP TABLE planned; DROP TABLE cycles; DROP TABLE overrides;

@@ -27,7 +27,7 @@ export function organize(ui) {
       if(!due.length)return;
       $('button',strip).onclick=()=>{if(ui.day()!==day)ui.diary(day);else setup();};
       const fresh=due.filter(r=>!delivered.has(day+JSON.stringify(r)));
-      if(!fresh.length||!s.notifications||document.hidden||!('Notification' in window)||Notification.permission!=='granted')return;
+      if(navigator.userAgent.includes('DoDietAndroid/1')||!fresh.length||!s.notifications||document.hidden||!('Notification' in window)||Notification.permission!=='granted')return;
       const reg=await navigator.serviceWorker.getRegistration();
       if(!reg||!strip.isConnected)return;
       for(const r of fresh)delivered.add(day+JSON.stringify(r));
@@ -35,6 +35,7 @@ export function organize(ui) {
     }catch{strip.replaceChildren();}
   }
   async function setup() {
+    const native=navigator.userAgent.includes('DoDietAndroid/1');
     openModal('Reminders','<div class="reminders">Loading…</div>');
     const root=$('.reminders',modal);
     try {
@@ -49,8 +50,8 @@ export function organize(ui) {
         <div class="v-box"><label>New reminder<select name="kind">${Object.entries(alertNames).map(([k,n])=>pick(k,n)).join('')}</select></label>
           <div class="fields"><label data-time>At${when('at','09:00')}</label><div data-params></div></div>
           <button type="button" class="outline wide" data-append>+ Add reminder</button></div>
-        <label class="active-check"><input type="checkbox" name="notifications" ${s.notifications?'checked':''}> Generic device notifications</label>
-        <small>Only enable on your own device. This choice follows your account. Permission is local to each browser. Always check the in-app list.</small>
+        ${native?'<small>For background reminders, enable Send private reminders in Device → Sync settings. Allow notifications in Android. Online checks can be delayed.</small>':`<label class="active-check"><input type="checkbox" name="notifications" ${s.notifications?'checked':''}> Generic device notifications</label>
+        <small>Only enable on your own device. This choice follows your account. Permission is local to each browser. Always check the in-app list.</small>`}
         ${errorArea}<button class="primary">Save reminders</button></form>`;
       const form=$('form',root),f=form.elements,rows=$('.rule-rows',root);
       function draw(){
@@ -75,8 +76,8 @@ export function organize(ui) {
         alerts.push(rule);draw();
       };
       submitForm(form,async fields=>{
-        const notifications=fields.has('notifications');
-        if(notifications&&(!('Notification' in window)||!navigator.serviceWorker||await Notification.requestPermission()!=='granted'))
+        const notifications=native?s.notifications:fields.has('notifications');
+        if(!native&&notifications&&(!('Notification' in window)||!navigator.serviceWorker||await Notification.requestPermission()!=='granted'))
           throw Error('Device permission unavailable. Uncheck notifications to save in-app reminders.');
         await api('wellness','PUT',{revision:s.revision,alerts,notifications,quiet:[f.a.value,f.b.value],fast:[f.start.value,f.end.value]});
         modal.close();await update();notify('Reminders saved');

@@ -1,3 +1,4 @@
+import {mobile} from './lib/mobile.js';
 import http from 'node:http';
 import { readFileSync } from 'node:fs';
 import { randomBytes } from 'node:crypto';
@@ -12,7 +13,7 @@ import { exportDiary } from './lib/journal.js';
 const types = { html:'text/html', js:'text/javascript', css:'text/css', svg:'image/svg+xml', woff2:'font/woff2', txt:'text/plain', png:'image/png', webmanifest:'application/manifest+json' };
 const assets = new Map(['index.html','style.css','app.js','shared.js','icons.svg','mark.svg','dm-sans.woff2','dm-sans-license.txt','lucide-license.txt',
   'manifest.webmanifest','sw.js','icon-192.png','icon-512.png','scanner.js','zxing.js','zxing-license.txt','planner.js','profile.js',
-  'body-log.js','lab.js','offline.js','offline.html','organize.js','review.js','v9.css','well.js','nutrition.js','nutrition.css','details.js','quick.js','household.js','goals.js','recipe-import.js','calendar.js','family.css','energy.css','energy.js','balance.js','metrics.js','tracker.js','insights.js','insights.css']
+  'devices.js','body-log.js','lab.js','offline.js','offline.html','organize.js','review.js','v9.css','well.js','nutrition.js','nutrition.css','details.js','quick.js','household.js','goals.js','recipe-import.js','calendar.js','family.css','energy.css','energy.js','balance.js','metrics.js','tracker.js','insights.js','insights.css']
   .map(name => ['/' + name, { type: types[name.split('.').pop()], bytes: readFileSync(new URL('public/' + name, import.meta.url)) }]));
 
 async function body(req, limit = 8192) {
@@ -116,9 +117,10 @@ export function createApp(db, { origin, production = false, recipeReader=readRec
       }
       if(!active()) throw expired();
       const batch=/^\/api\/(?:targets|batch|recipes|repeats|copy|combos|planned|import)(\/\d+)?$/.test(path);
-      const data=method==='GET'?null:await body(req,path==='/api/progress'?140000:path==='/api/csv'?2097152:path==='/api/wellness'?32768:batch?32768:8192);
+      const data=method==='GET'?null:await body(req,path==='/api/native'?524288:path==='/api/progress'?140000:path==='/api/csv'?2097152:path==='/api/wellness'?32768:batch?32768:8192);
       if(!active()) throw expired();
       const view=scope(db,session.id);
+      if(method==='POST'&&['/api/devices','/api/native'].includes(path))return json(mobile(view,path,data,session));
       if(path==='/api/family') return json(family(db,session.id,method,data));
       if (method === 'POST' && path === '/api/logout') {
         sessions.delete(token);

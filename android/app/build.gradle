@@ -1,0 +1,46 @@
+plugins {
+    id 'com.android.application' version '8.13.2'
+    id 'org.jetbrains.kotlin.android' version '2.2.21'
+}
+
+def server = System.getenv('DODIET_ORIGIN') ?: 'https://diary.example.invalid'
+if (!(server ==~ /https:\/\/[a-z0-9.-]+(:[0-9]+)?/)) throw new GradleException('Choose an HTTPS origin without a path')
+if (System.getenv('DODIET_BUILD_DIR')) layout.buildDirectory.set(file(System.getenv('DODIET_BUILD_DIR')))
+android {
+    namespace 'org.dodiet.mobile'
+    compileSdk 36
+    defaultConfig {
+        applicationId 'org.dodiet.mobile'
+        minSdk 28
+        targetSdk 36
+        versionCode 10000
+        versionName '1.0.0'
+        testInstrumentationRunner 'androidx.test.runner.AndroidJUnitRunner'
+        buildConfigField 'String','ORIGIN','"'+server+'"'
+    }
+    buildFeatures { buildConfig true }
+    buildTypes {
+        debug {
+            applicationIdSuffix '.sandbox'
+            buildConfigField 'String','ORIGIN','"http://127.0.0.1:43981"'
+        }
+        release { minifyEnabled false }
+    }
+    compileOptions { sourceCompatibility JavaVersion.VERSION_17; targetCompatibility JavaVersion.VERSION_17 }
+    kotlinOptions { jvmTarget = '17' }
+    lint { abortOnError true }
+}
+dependencies {
+    implementation 'androidx.activity:activity-ktx:1.10.1'
+    implementation 'androidx.webkit:webkit:1.15.0'
+    implementation 'androidx.health.connect:connect-client:1.1.0'
+    implementation 'androidx.work:work-runtime-ktx:2.10.2'
+    implementation 'org.jetbrains.kotlinx:kotlinx-coroutines-android:1.10.2'
+    testImplementation 'junit:junit:4.13.2'
+    testImplementation 'org.json:json:20250107'
+    androidTestImplementation 'androidx.test:core-ktx:1.6.1'
+    androidTestImplementation 'androidx.health.connect:connect-testing:1.0.0-alpha03'
+    androidTestImplementation 'androidx.test:runner:1.6.2'
+    androidTestImplementation 'androidx.test.ext:junit:1.2.1'
+    androidTestImplementation 'androidx.test.uiautomator:uiautomator:2.3.0'
+}

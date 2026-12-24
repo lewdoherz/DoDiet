@@ -1,3 +1,4 @@
+import {seedPhone} from './phone.js';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync, mkdirSync } from 'node:fs';
@@ -128,6 +129,8 @@ test('live WAL to encrypted remote, isolated monthly restore and cleanup',
   save('planned',{...meal,day:'2025-01-03',meal:'Breakfast'});
   save('cycle',{day:'2025-01-03',revision:0,cycle:{training:2300,rest:2100,week:Array(7).fill('rest')},
     special:{mode:'training',kcal:null}},'PUT');
+  seedPhone(db);
+  run('progress',{image:'UklGRiQAAABXRUJQVlA4IBgAAAAwAQCdASoFAAUAAUAmJaQAA3AA/v02aAA=',day:'2025-01-01',view:'side',measurements:{}});
   const prior=process.env.DODIET_DATA;
   try { process.env.DODIET_DATA=live;seal(cfg); }
   finally { if(prior===undefined) delete process.env.DODIET_DATA;else process.env.DODIET_DATA=prior; }
@@ -149,7 +152,7 @@ test('live WAL to encrypted remote, isolated monthly restore and cleanup',
   assert.deepEqual(copy.prepare('SELECT barcode,gtin,micros FROM foods').get(),db.prepare('SELECT barcode,gtin,micros FROM foods').get());
   assert.equal(copy.prepare('SELECT micros FROM targets').get().micros,'{"calcium":900}');
   assert.equal((await authenticate(copy,'login',login)).row.id,member.row.id);
-  for(const table of ['accounts','combos','planned','cycles','overrides','entries','targets','profile','recipes','repeats','decisions','copies','journal','dashboard','target_log','entry_times','favorites','energy_log','activity_log','fasts','tracking_state'])
+  for(const table of ['accounts','combos','planned','cycles','overrides','entries','targets','profile','recipes','repeats','decisions','copies','journal','dashboard','target_log','entry_times','favorites','energy_log','activity_log','fasts','tracking_state','progress','sensor_days','measurement_rules','devices'])
     assert.deepEqual(copy.prepare('SELECT * FROM '+table).all(),db.prepare('SELECT * FROM '+table).all());
   copy.close();
   stored.data[stored.data.length-1]^=1;

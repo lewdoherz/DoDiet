@@ -16,7 +16,7 @@
 .v-actions button[aria-pressed=true],.v-actions button.primary,.v-actions button:hover,.well-tags button:hover{background:var(--deep);color:var(--soft)}
 .v-actions:not(.shortcuts) button{white-space:nowrap}
 .shortcuts{gap:5px}
-.shortcuts button{font-size:13px;padding:6px;line-height:1.15}
+.shortcuts button{flex:1 1 40%;font-size:13px;padding:6px;line-height:1.15}
 .report-extras{margin:0 0 18px}
 .well-tags button{min-height:34px;font-size:12px;border-radius:30px;padding-inline:12px;background:var(--soft);white-space:nowrap}
 #reminder-strip button{margin-top:14px;width:100%;text-align:left;padding-inline:16px}

@@ -134,7 +134,8 @@ export function review(ui) {
         ${fields.has('history')?table(['Day','Status',esc(unit(key).name),'Target'],days.filter(d=>!only||d.details.complete).map(d=>`<tr><td>${d.day}</td><td>${d.details.complete?'Complete':'Open'}</td><td>${esc(value(usable(d,key,only),key))}</td><td>${esc(value(targetFor(d,key),key))}</td></tr>`).join('')):''}`;
       $('#print-stage')?.remove();document.body.append(stage);
       modal.close();window.addEventListener('afterprint',()=>stage.remove(),{once:true});
-      window.print();
+      if(navigator.userAgent.includes('DoDietAndroid/1'))location.assign('/android-print');
+      else window.print();
     });
   }
   return {analyse,annotation,print};

@@ -9,11 +9,13 @@ import {DatabaseSync} from 'node:sqlite';
 import assert from 'node:assert/strict';
 import {openDatabase} from '../lib/db.js';
 import {authenticate} from '../lib/accounts.js';
+import {seedPhone} from './phone.js';
 import {diary} from '../lib/diary.js';
 
-const v8=process.argv.includes('--from-v8');
+const v9=process.argv.includes('--from-v9');
+const v8=v9||process.argv.includes('--from-v8');
 const newer=v8||process.argv.includes('--from-v7');
-const release=v8?'d872aa4c9a44896c85f27cac5c96f85462214cae':newer?'b3bbb7d9337751f10ed852de660a7b7c677daa3f':'611c192d0f064c5aaeaddb59850ff71414d372c9';
+const release=v9?'549c76445eb8eb9d149a807ecb8a7ae9e0d54e5a':v8?'d872aa4c9a44896c85f27cac5c96f85462214cae':newer?'b3bbb7d9337751f10ed852de660a7b7c677daa3f':'611c192d0f064c5aaeaddb59850ff71414d372c9';
 const dir=mkdtempSync(join(tmpdir(),'dodiet-v6-')),old=join(dir,'old'),live=join(dir,'data');
 const handles=[];
 const use=db=>{handles.push(db);return db;};
@@ -33,7 +35,7 @@ try {
   const load=name=>import(pathToFileURL(join(old,'lib',name+'.js')).href);
   const prior=await load('db'),accounts=await load('accounts'),app=await load('diary');
   const db=use(prior.openDatabase(path(live)));
-  assert.equal(version(db),newer?7:6);
+  assert.equal(version(db),v9?8:newer?7:6);
   const owner={password:randomUUID()},member={username:'member',password:randomUUID()};
   await prior.setPassword(db,owner.password);
   const invite=username=>accounts.family(db,1,'POST',{action:'invite',username,revision:0});
@@ -67,6 +69,15 @@ try {
     post('energy',{day,source:'profile',percent:100,profileRevision:1,revision:1},'PUT');
     post('fasts',{action:'start',offset:0,revision:2});
   }
+  if(v9) {
+    post('wellness',{revision:0,priorities:['iron']},'PUT');
+    post('observations',{day,metric:'pulse',time:'08:30',value:64});
+    post('progress',{image:'UklGRiQAAABXRUJQVlA4IBgAAAAwAQCdASoFAAUAAUAmJaQAA3AA/v02aAA=',day,view:'front',measurements:{}});
+    post('annotations',{day,caption:'Example',revision:0},'PUT');
+    const csv={text:'Day,Time,Metric,Amount,Unit\n2025-01-01,09:00,Weight,66,kg'};
+    const preview=app.diary(db,'POST',url('csv'),csv);
+    post('csv',{...csv,ticket:preview.ticket,selected:[0]});
+  }
   const names=tables(db),original=rows(db);
   for(const [i,r] of original.entries()) assert.ok(r.length,names[i]);
   const before=join(dir,'before.sqlite'),after=join(dir,'after.sqlite');
@@ -78,9 +89,9 @@ try {
   const fresh=join(dir,'migrate');
   snap('restore',fresh,before);
   const v7=use(openDatabase(path(fresh)));
-  assert.equal(version(v7),8);
+  assert.equal(version(v7),9);
   assert.deepEqual(rows(v7,names),original);
-  assert.equal(tables(v7).length,names.length+(newer?5:9));
+  assert.equal(tables(v7).length,names.length+(v9?3:newer?8:12));
   assert.equal((await authenticate(v7,'login',member)).row.id,2);
   assert.equal((await authenticate(v7,'login',owner)).row.id,1);
   const current=diary(v7,'GET',url('diary?day='+day));
@@ -100,27 +111,28 @@ try {
   diary(v7,'PUT',url('energy'),{day,source:'profile',percent:100,profileRevision:1,revision:1});
   diary(v7,'POST',url('fasts'),{action:'start',offset:0,revision:2});
   }
+  seedPhone(v7);
   const result=rows(v7);
   snap('backup',fresh,after);v7.close();
   exec(process.execPath,['scripts/rehearse.js',after]);
   const restore=join(dir,'restore'),rollback=join(dir,'rollback');
   snap('restore',restore,after);
   const recovered=use(openDatabase(path(restore)));
-  assert.equal(version(recovered),8);
+  assert.equal(version(recovered),9);
   assert.deepEqual(rows(recovered),result);
   assert.equal(recovered.prepare('PRAGMA integrity_check').get().integrity_check,'ok');
   recovered.close();
   snap('restore',rollback,before,old);
   const originalDb=use(prior.openDatabase(path(rollback)));
-  assert.equal(version(originalDb),newer?7:6);
+  assert.equal(version(originalDb),v9?8:newer?7:6);
   assert.deepEqual(rows(originalDb),original);
   assert.equal((await accounts.authenticate(originalDb,'login',member)).row.id,2);
   assert.equal(app.diary(originalDb,'GET',url('diary?day='+day)).entries.length,newer?3:2);
   originalDb.close();
   const check=use(new DatabaseSync(before,{readOnly:true}));
-  assert.equal(version(check),newer?7:6);
-  if(newer) console.log('Pinned '+(v8?'v0.8':'v0.7')+' → v0.9 passed. All '+names.length+' tables including sequences, four account states, new records, restore and prior rollback verified.');
-  else console.log('Pinned v0.6 → v0.9 passed. All '+names.length+' source tables including sequences, four account states, restore and v0.6 rollback verified.');
+  assert.equal(version(check),v9?8:newer?7:6);
+  if(newer) console.log('Pinned '+(v9?'v0.9':v8?'v0.8':'v0.7')+' → v1.0 passed. All '+names.length+' tables including sequences, four account states, new records, restore and prior rollback verified.');
+  else console.log('Pinned v0.6 → v1.0 passed. All '+names.length+' source tables including sequences, four account states, restore and v0.6 rollback verified.');
 } finally {
   for(const db of handles) if(db.isOpen) db.close();
   rmSync(dir,{recursive:true,force:true});

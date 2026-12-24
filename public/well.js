@@ -18,7 +18,11 @@ export const allTypes=s=>[...presets,...s.custom];
 export const chartKey=k=>'bio_'+k;
 export const ratioKey=([a,b])=>'ratio_'+a+'_'+b;
 export function extraMetrics(settings) {
-  const result={bio_diastolic:['Diastolic','mmHg']};
+  const result={hc_steps:['Tracker steps','steps'],hc_distance:['Tracker distance','km'],hc_sleep:['Tracker sleep','h'],
+    hc_pressure:['Tracker systolic','mmHg'],hc_diastolic:['Tracker diastolic','mmHg'],hc_pulse:['Tracker resting heart rate','bpm'],
+    hc_heart:['Tracker heart rate','bpm'],hc_exercise:['Tracker workouts','min'],hc_hrv:['Tracker HRV','ms'],hc_oxygen:['Oxygen saturation','%'],
+    hc_glucose:['Tracker glucose','mmol/L'],hc_temperature:['Tracker temperature','°C'],hc_respiration:['Respiratory rate','breaths/min'],
+    hc_weight:['Tracker mean weight','kg'],hc_fat:['Tracker mean body fat','%'],hc_active:['Tracker active energy','kcal'],bio_diastolic:['Diastolic','mmHg']};
   for(const d of allTypes(settings)) result[chartKey(d.id)]=[d.type==='pressure'?'Systolic':d.name,d.unit];
   for(const name of [...Object.keys(scoreSets),'Personal'])result['score_'+name]=[name+' score','%'];
   for(const pair of settings.pairs) result[ratioKey(pair)]=[pair.map(k=>labels[k]).join(' / '),'ratio'];
