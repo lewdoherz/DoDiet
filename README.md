@@ -2,11 +2,20 @@
 
 A private, invite-only food diary for individuals and families. Each account has its own data across Android and desktop. One Node process, one SQLite database, no runtime npm install, login provider or build step. Public barcode searches and recipe URL imports are opt-in. See the [container upgrade and rollback guide](deploy/containers.md) before upgrading an existing installation.
 
-## New in 0.8
+## New in 0.9
+
+See [tracking, reporting, nutrition and offline use](docs/progress.md) for the full guide and limits.
+
+- **Diary** adds Health log, Progress photos and Nutrition insights.
+- **Trends** adds comparisons, calendar, chart notes, dashboard presets and private printable summaries.
+- **Targets** adds opt-in reference previews. **Foods** adds nutrient density rankings and reviewed historical CSV imports.
+- **Account** adds reminders, an optional encrypted offline diary and owner-only backup status.
+
+## From 0.8
 
 - **Diary → All nutrients** breaks down 80 nutrient fields plus energy and the three macros. Choose Foods or Supplements, expand Nutrient ratios, or tap a nutrient to rank its contributors. Tap a meal's calories for that group. **Customize** changes meal names and order, adds groups, pins up to eight nutrients and selects which goals count toward the score.
 - **Targets → More nutrients** sets optional dated minimums and upper limits. **Diary → Goal history** compares 7, 30 or 90 days of completed logs against the targets in force on each day. **Trends** can separate foods and supplements. Exports and energy balance always include both.
-- **Diary → Find portions** considers multiple goals at once with an energy budget. **Foods → Compare** compares two actual portions of foods or recipes. **Foods → 家常菜** opens eight editable home-cooking examples.
+- **Diary → Find portions** considers multiple goals at once with an energy budget. **Foods → Compare** compares two actual portions of foods or recipes. **Foods → 家常菜** opens sixteen editable home-cooking examples.
 - **Add food → Multi-add** keeps selections across searches. Review quantities, date and group before saving. **Select entries** edits portions and times, moves or copies a selection or whole day, builds a recipe from individual foods, or deletes selected entries. On touch screens swipe right to select or left to review a deletion. **Edit entry → Expand to ingredients** lets you swap or edit ingredients for just one logged recipe.
 
 Read [how the calculations, sources and historical records work](docs/nutrition.md).
@@ -26,7 +35,7 @@ Open [DoDiet on loopback](http://127.0.0.1:3187). Use the numeric address as pri
 * Select grams, ounces, a custom serving or an available USDA measure. Check the weight and nutrients, choose a meal and date, then save. Tap a row to edit the portion, meal or day, or delete it with confirmation. Replacing an item with another food requires adding the new food and removing the old entry.
 * **Targets** starts with example numbers. Set your own goals. **Trends** uses goals effective on each diary date. The existing targets serve as the baseline until the first dated change. Nutrition uses unrounded portion calculations and rounds display values.
 * On mobile, tap the date to choose a day or use the side arrows. The bottom center **+** opens the food picker. Dark mode follows the browser. On desktop, the arrows step by week. **Account → Sign out** ends this browser session.
-* Both devices must use the same server address. Bringing the diary back to the foreground or reloading refreshes it. There is no offline queue or continuous live sync. If the connection drops during a save, check the diary before resubmitting.
+* Both devices must use the same server address. Bringing the diary back to the foreground or reloading refreshes it. Use Account → Offline diary to prepare for disconnected additions. Normal diary forms need a connection. If the connection drops during a save, check the diary before resubmitting.
 
 Local data is in `data/diary.sqlite` by default. `DODIET_DATA` selects a different directory. Keep the whole directory private. Stop the server and use `node scripts/password.js --reset` in the same data environment to reset only the original owner password. This invalidates the previous owner recovery code. Restarting the process signs out all browsers. An unexpired session lasts up to seven days.
 
@@ -129,7 +138,7 @@ Product data is attributed to [Open Food Facts contributors](https://world.openf
 
 ## Food search, supplements and food ideas
 
-* Search **All foods** using English, simplified Chinese or pinyin, for example `小白菜`, `豆腐`, `米饭` and `xiang gu`. [Chinese aliases](lib/aliases.js) cover 251 selected USDA rows. Check the original preparation and fortification details against your food. These are search aids, with no claim of separate Chinese laboratory measurements. Use a custom food for regional dishes and package-specific values.
+* Search **All foods** using English, simplified Chinese or pinyin, for example `小白菜`, `豆腐`, `米饭` and `xiang gu`. [Chinese aliases](lib/aliases.js) cover 322 selected USDA rows. Check the original preparation and fortification details against your food. These are search aids, with no claim of separate Chinese laboratory measurements. Use a custom food for regional dishes and package-specific values.
 * **Foods → Supplements → + Supplement** saves a private label by dose. Name the dose on the label and enter servings and known nutrients. The four energy and macro fields require values. Confirm zero from the label before entering it. Log a full or fractional dose in Diary. Supplements are excluded from recipe ingredients and food suggestions. This is a record of intake, without dosing advice.
 * **Diary → All nutrients → Food ideas for your goals** compares a sample portion of common or saved foods with the remaining amount of a selected goal. It ranks by closeness of amount using the absolute log ratio, excludes sodium and incomplete coverage, and uses the full goal before logging. Review portion, calories, other nutrients and personal restrictions before adding. Results do not assess nutritional status or medical suitability.
 
@@ -145,11 +154,11 @@ Product data is attributed to [Open Food Facts contributors](https://world.openf
 
 Follow the [Docker and Caddy guide](deploy/containers.md) or the [systemd runbook](deploy/README.md) for a separate service user, host checks, HTTPS, backup, restore and migration. Keep the app bound to loopback. A phone cannot reach the laptop's loopback URL directly. The hosted HTTPS address is the shared access point. Use the migration procedure to take local records to the VPS.
 
-On Android, open the hosted HTTPS address in Chrome. Use **⋮ → Add to Home screen → Install**, or **Install app** on browsers that use that label. Open DoDiet from the launcher. Use your own username and password on each device. The installed app needs an internet connection. Its service worker shows a reconnect page and does not store diary data or queue writes offline.
+On Android, open the hosted HTTPS address in Chrome. Use **⋮ → Add to Home screen → Install**, or **Install app** on browsers that use that label. Open DoDiet from the launcher. Use your own username and password on each device. The main diary needs a connection. Prepare the separate offline entry screen while signed in.
 
 The database includes all accounts’ password hashes and hashed one-time codes. The SQLite files themselves are plaintext. Keep the directory and host protected and store encrypted backups off the server. Sessions are in memory. DoDiet uses salted scrypt, random HttpOnly SameSite cookies, same-origin checks, and per-name and global sign-in throttles. Production requires the exact HTTPS host and a trusted proxy supplying the forwarded scheme. See [OWASP password storage](https://cheatsheetseries.owasp.org/cheatsheets/Password_Storage_Cheat_Sheet.html) and [session guidance](https://cheatsheetseries.owasp.org/cheatsheets/Session_Management_Cheat_Sheet.html).
 
-Before upgrading, take and verify an encrypted snapshot. Update the separately installed snapshot and restore tools on both the VPS and recovery computer before upgrading the app. The v0.7 and v0.8 tools accept schema versions 1 through 7. Schema 7 adds dated energy settings, activities, fasting and tracking revisions. Schema 6 adds account ownership, household credentials, combinations, planned meals and dated target schedules. Use `node scripts/rehearse.js /private/staging/before.sqlite` on a verified standalone v5, v6 or v7 snapshot to check migration in isolation. Schema 5 adds separate journal, entry time, favorite, target history and dashboard tables without changing previous records. Restoring leaves the file at its original version. The application upgrades it on first open. Schema 3 adds recipes, repeats, decisions, copies and profile tables. Schema 4 adds a nullable ratio preference to targets. Existing gram goals and diary history remain intact. For rollback, stop writes, preserve the entire current database with its sidecars and use the previous app with a verified pre-upgrade snapshot in a fresh directory. Older servers reject newer databases. Preserve any newer entries separately. See [Drive backup and recovery](deploy/drive-backups.md).
+Before upgrading, take and verify an encrypted snapshot. Update the separately installed snapshot and restore tools on both the VPS and recovery computer before upgrading the app. The v0.9 tools accept versions 1 through 8. Schema 8 adds private health records, media, wellness settings, annotations and import and sync receipts. Schema 7 adds dated energy settings, activities, fasting and tracking revisions. Schema 6 adds account ownership, household credentials, combinations, planned meals and dated target schedules. Use `node scripts/rehearse.js /private/staging/before.sqlite` on a verified standalone v5, v6, v7 or v8 snapshot to check migration in isolation. Schema 5 adds separate journal, entry time, favorite, target history and dashboard tables without changing previous records. Restoring leaves the file at its original version. The application upgrades it on first open. Schema 3 adds recipes, repeats, decisions, copies and profile tables. Schema 4 adds a nullable ratio preference to targets. Existing gram goals and diary history remain intact. For rollback, stop writes, preserve the entire current database with its sidecars and use the previous app with a verified pre-upgrade snapshot in a fresh directory. Older servers reject newer databases. Preserve any newer entries separately. See [Drive backup and recovery](deploy/drive-backups.md).
 
 ## Testing
 
@@ -162,6 +171,7 @@ node --test tests/*.test.js
 This uses isolated test databases. Set `TEST_AGE=1` with `age` and `age-keygen` on PATH to run the encrypted backup test too. The optional checks use local processes and temporary data.
 
 - `node tests/nutrition.mjs` exercises v0.8 with sample data using the same Chromium settings as the other browser tests. Other suites include `features.mjs`, `household.mjs`, `dashboard.mjs` and `energy.mjs` in `tests/`.
+- `node tests/progress.mjs` covers v0.9 workflows at multiple screen sizes. `node tests/upgrade.mjs --from-v8` rehearses the exact previous version.
 - `node tests/upgrade.mjs --from-v7` rehearses a populated 0.7 upgrade, restore, and rollback using Git and tar. Omit the flag to test the 0.6 migration instead.
 - `node tests/runtime.mjs` starts the minimal release from [the runtime manifest](deploy/runtime-files.txt) with a synthetic database, verifies all public assets and checks data persistence and session revocation after a process restart.
 - `node tests/proxy.mjs` requires Caddy and OpenSSL on PATH and tests a local HTTPS connection with a temporary certificate. It leaves system trust unchanged.

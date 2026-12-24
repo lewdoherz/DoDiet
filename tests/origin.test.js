@@ -35,7 +35,7 @@ test('production PWA follows the configured TLS origin with loopback-only transp
   for(const f of ['/','/app.js','/household.js','/calendar.js','/family.css','/goals.js','/recipe-import.js','/sw.js']) {
     const {headers,body,code}=await read(f);
     assert.equal(code,200);assert.equal(headers['cache-control'],'no-store');
-    if(f==='/sw.js') assert.doesNotMatch(body.toString(),/caches\.|cache\.put/);
+    if(f==='/sw.js') assert.doesNotMatch(body.toString(),/\/api\/|cache\.put/);
     if(f==='/') assert.match(body.toString(),/href="\/manifest.webmanifest"/);
   }
 });

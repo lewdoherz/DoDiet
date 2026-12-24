@@ -1,3 +1,6 @@
+import {bodyLog} from './body-log.js';
+import {lab} from './lab.js';
+import {organize} from './organize.js';
 import {details} from './details.js';
 import {quickTools} from './quick.js';
 import {defaults,mealName as groupLabel,defaultPortion} from './nutrition.js';
@@ -51,6 +54,7 @@ const quick=quickTools(tools,plans);
 const nutritionView=details(tools,goalUI,()=>{expandGoals=true;modal.close();});
 const energy=energyTools(tools);
 const reports=insights({...tools,energy});
+const automation=organize(tools),healthLog=bodyLog(tools,reports.history),research=lab(tools,reports.history);
 const track=tracker(tools,reports.history);
 const profile=profileTools(tools);
 if ('serviceWorker' in navigator) {
@@ -96,6 +100,7 @@ async function api(path, method = 'GET', data) {
   return result;
 }
 function auth(setup) {
+  automation.stop();reports.clear();
   identity=null;prefs=defaults;
   stopCamera();
   $('#toast').textContent='';
@@ -123,14 +128,19 @@ function enter({nonce,username,admin}) {
     <div class="account"><button class="user" aria-label="Account" aria-expanded="false">
       <span>${icon('user-round',19)}</span>${icon('chevron-down',16)}</button>
       <div class="menu card" hidden><strong>${esc(username)}</strong>
-        ${admin?'<button id="family">Family accounts</button>':''}
+        ${admin?'<button id="family">Family accounts</button><button id="recovery">Backup status</button>':''}
+        <button id="reminders">Reminders</button><button id="offline">Offline diary</button><button id="import">Import CSV</button>
         <button id="security">Password &amp; recovery</button><button id="logout">${icon('log-out',18)} Sign out</button></div>
-    </div></div></header><main class="wrap" id="content"></main>`;
+    </div></div></header><div class="wrap" role="status" id="reminder-strip"></div><main class="wrap" id="content"></main>`;
   $('#quick-add').onclick = () => foodPicker(defaultMeal());
   $('.user').onclick = () => {
     $('.menu').hidden = !$('.menu').hidden;
     $('.user').setAttribute('aria-expanded', String(!$('.menu').hidden));
   };
+  automation.start();
+  for(const [key,open] of Object.entries({reminders:automation.setup,offline:()=>location.assign('/offline.html'),import:automation.importer,...(admin?{recovery:automation.recovery}:{})})){
+    $('#'+key).onclick=()=>{$('.user').click();open();};
+  }
   if(admin) $('#family').onclick=family.manage;
   $('#security').onclick=()=>family.password(result=>{
     changes?.postMessage('change');
@@ -169,6 +179,7 @@ async function render() {
     if (generation !== renderId) return;
     prefs=settings;
     ({diary:renderDiary, foods:renderFoods, trends:reports.show, targets:renderTargets})[page](main, data);
+    void automation.update();
     if ($('#jump')) $('#jump').onchange = e => selectDate(e.target.value);
   } catch (err) {
     if (generation !== renderId) return;
@@ -235,6 +246,7 @@ function summary(data) {
 function portionText(entry) {
   const { food, unit, amount } = entry;
   const [name, weight] = food.units[unit];
+  if(food.imported)return fmt(amount,3)+' × '+name+' · CSV';
   const u=food.measure || 'g';
   return unit === 0 ? fmt(amount, 3) + ' '+u : `${fmt(amount,3)} ${name} · ${fmt(weight * amount, 2)} ${u}`;
 }
@@ -270,6 +282,7 @@ function renderDiary(main, data) {
     </section>
     <div class="dashboard">${summary(data)}
     <div class="meals">${track.controls(data)}${energy.controls(data)}${plans.actions(false)}
+    <div class="v-actions shortcuts"><button data-logs>Health log</button><button data-photos>Progress photos</button><button data-insights>Nutrition insights</button></div>
     <div class="n-bar">${nutritionView.tools()}${data.entries.length?'<button data-select-many>Select entries</button>':''}</div>
     ${prefs.groups.map(({id:name},i) => {
       const entries = data.entries.filter(e => e.meal === name);
@@ -287,6 +300,9 @@ function renderDiary(main, data) {
     }).join('')}</div>
     </div>`;
   $('#today').onclick = () => selectDate(today());
+  $('[data-logs]',main).onclick=()=>healthLog.open();
+  $('[data-photos]',main).onclick=()=>healthLog.gallery();
+  $('[data-insights]',main).onclick=()=>research.open(data);
   track.bind(main,data);
   energy.bind(main,data);
   plans.bind(main,data);
@@ -403,7 +419,7 @@ function bindSearch(root, state, meal) {
       const heading = state.q ? 'Search results' : { favorites:'Your favorites',frequent:'Most logged',recent:'Recently logged',custom:'Custom foods',recipes:'My recipes',supplements:'My supplements',all:'Suggested foods' }[state.filter];
       results.innerHTML = `<h3>${heading}</h3>` + (list.length ? list.map((food,i) =>
         `<div class="food-result"><button data-index="${i}">
-          <span><b>${esc(food.name)}</b><small>${food.localName?esc(food.localName)+' · USDA · ':food.supplement?'Supplement · ':''}${food.recipe ? plans.recipeLabel(food) :
+          <span><b>${esc(food.name)}</b><small>${food.localName?esc(food.localName)+' · USDA · ':food.supplement?'Supplement · ':''}${food.imported?'CSV · exported portion':food.recipe ? plans.recipeLabel(food) :
             `${food.source ? 'Open Food Facts · ' : food.revision ? 'Custom · ' : ''}${fmt(food.kcal)} kcal per ${fmt(food.base,2)} ${food.measure || 'g'}`}</small></span>
           ${icon('chevron-right',18)}</button>
           <button data-fav="${i}" aria-label="Favorite ${esc(food.name)}" aria-pressed="${!!food.favorite}">${icon('star')}</button>
@@ -449,8 +465,11 @@ function foodPicker(meal, state = { q:'',filter:'all' }) {
 function renderFoods(main) {
   main.innerHTML = `<div class="heading"><h1>Foods</h1><button class="primary" id="create">${icon('plus')} New food</button></div>
     ${plans.actions(true)}
+    <div class="v-actions"><button data-rank>Rank foods</button><button data-import>Import CSV</button></div>
     <section class="card panel">${searchBox()}<p class="source">USDA FoodData Central, SR Legacy (2018). Packaged data from ${credit()}.</p></section>`;
   $('#create').onclick = () => customForm(null,null,null,library.filter==='supplements'?{supplement:true}:null);
+  $('[data-rank]',main).onclick=()=>research.rank();
+  $('[data-import]',main).onclick=automation.importer;
   plans.bind(main);
   bindSearch($('.panel'), library);
 }
@@ -655,7 +674,7 @@ function logForm(food, meal, entry, back, suggested) {
     ${entry&&food.recipe?food.ingredients?'<button type="button" class="outline" data-expand>Expand to ingredients</button>':'<small>This older entry has no ingredient snapshot. Its original totals are preserved.</small>':''}
     <div class="portion-fields"><label>Amount<input name="amount" type="number" step="any" inputmode="decimal" min="0.001" max="100000" value="${amount}" required></label>
     <label>Unit<select name="unit">${food.units.map(([label, grams],i) =>
-      `<option value="${i}" ${i===unit ? 'selected' : ''}>${i === 0 ? (measure==='dose'?'Dose':measure==='serving'?'Serving':measure==='ml'?'Milliliters (ml)':'Grams (g)') : esc(label) + ' (' + fmt(grams, 3) + ' '+measure+')'}</option>`).join('')}</select></label></div>
+      `<option value="${i}" ${i===unit ? 'selected' : ''}>${i === 0 ? (food.imported?esc(label)+' (portion)':measure==='dose'?'Dose':measure==='serving'?'Serving':measure==='ml'?'Milliliters (ml)':'Grams (g)') : esc(label) + ' (' + fmt(grams, 3) + ' '+measure+')'}</option>`).join('')}</select></label></div>
     <div><div class="nutrition" aria-live="polite"></div><small class="portion-weight"></small></div>
     <details class="portion-micro"><summary>All nutrients <small>${Object.keys(food.micros||{}).length} reported</small></summary>
     <p>${food.recipe?'Partial totals include only ingredients with data. A dash means no data.':food.micros?'A dash means the value was not reported.':'This earlier entry was saved before micronutrient tracking.'}</p><div class="portion-list"></div></details>
@@ -723,9 +742,10 @@ function renderTargets(main, history) {
         <span>Target schedule<small>${dateText(date)} · ${esc(active.schedule||'Base')} · ${fmt(active.kcal)} kcal</small></span>${icon('chevron-right',18)}</button>
       ${active.exerciseCredit?`<small>The displayed total includes ${fmt(active.exerciseCredit)} kcal of activity. This form edits the base target.</small>`:''}
       ${active.schedule?'<small>The form below edits Base. Your schedule takes priority on this date.</small>':''}
-      ${profile.actions()}<button type="button" class="outline" data-adaptive>${icon('scale',17)} Adaptive maintenance</button>${nutrientFields(targets,true)}${microFields(targets,true)}${errorArea}
+      ${profile.actions()}<button type="button" class="outline" data-adaptive>${icon('scale',17)} Adaptive maintenance</button>${nutrientFields(targets,true)}<button type="button" class="outline" data-ref>Reference targets</button>${microFields(targets,true)}${errorArea}
       <div class="actions"><a href="#diary" class="outline">Back to diary</a><button class="primary">Save targets</button></div>
     </form></section>`;
+  $('[data-ref]',main).onclick=()=>research.references($('form',main));
   $('[data-adaptive]',main).onclick=()=>energy.open(date,'adaptive');
   $('[data-cycle]',main).onclick=()=>goalUI.edit(history);
   const currentSplit=profile.bind($('form',main),targets.ratios,latest);

@@ -36,7 +36,7 @@ export const fluidOz=29.5735295625;
 export const health={...body,water:['Water','ml',0,30000]};
 export const nutrition=[...nutrients,...Object.keys(micro)];
 export const metrics={...Object.fromEntries(nutrients.map(k=>[k,[labels[k],k==='kcal'?'kcal':'g']])),...health,...energyMetrics,...micro};
-export const panels={energy:'Energy history',balance:'Energy balance',projection:'Weight & projection',goal:'Weight goal',compare:'Weight & calories',macros:'Macronutrients',
+export const panels={wellbeing:'Wellbeing',scores:'Nutrition scores',energy:'Energy history',balance:'Energy balance',projection:'Weight & projection',goal:'Weight goal',compare:'Weight & calories',macros:'Macronutrients',
   water:'Water',body:'Measurements',gaps:'Nutrient goals'};
 export const defaults={panels:Object.keys(panels),charts:[],completeOnly:false};
 export const daysBetween=(start,end)=>Math.round((Date.parse(end)-Date.parse(start))/86400000);
@@ -58,6 +58,7 @@ export function period(day,mode) {
   return [shift(day,1-Number(mode)),day];
 }
 export function reading(d,k,only=false) {
+  if(d.more && Object.hasOwn(d.more,k))return d.more[k];
   if(Object.hasOwn(energyMetrics,k)) return d.energy?.[only&&k==='smoothed'?'completeMean':k]??null;
   if(Object.hasOwn(health,k)) return d.details[k]??null;
   if(!d.count) return null;

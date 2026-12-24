@@ -1,4 +1,4 @@
-// Run only on a verified, standalone v5, v6 or v7 snapshot in a private staging directory.
+// Run only on a verified, standalone v5 through v8 snapshot in a private staging directory.
 // Do not point this at the running database. Nothing is served or printed from the diary.
 import {DatabaseSync} from 'node:sqlite';
 import {mkdtempSync,copyFileSync,existsSync,rmSync,constants} from 'node:fs';
@@ -22,15 +22,16 @@ try {
   copyFileSync(original,copy,constants.COPYFILE_EXCL);
   before=new DatabaseSync(original,{readOnly:true});
   const v=version(before);
-  if(![5,6,7].includes(v)||!intact(before)||!before.prepare('SELECT 1 FROM owner WHERE id=1').get())
-    throw Error('Expected a complete v5, v6 or v7 snapshot.');
+  if(![5,6,7,8].includes(v)||!intact(before)||!before.prepare('SELECT 1 FROM owner WHERE id=1').get())
+    throw Error('Expected a complete v5 through v8 snapshot.');
   after=openDatabase(copy);
-  if(version(after)!==7||!intact(after)||after.prepare('SELECT count(*) n FROM accounts').get().n!==(v===5?1:before.prepare('SELECT count(*) n FROM accounts').get().n)||
+  if(version(after)!==8||!intact(after)||after.prepare('SELECT count(*) n FROM accounts').get().n!==(v===5?1:before.prepare('SELECT count(*) n FROM accounts').get().n)||
       !after.prepare("SELECT 1 FROM accounts WHERE id=1 AND login='owner' AND disabled=0").get())
     throw Error('Check migrated schema and owner.');
   for(const table of ['owner','targets','entries','foods','profile','recipes','repeats','decisions','copies',
     'dashboard','journal','favorites','target_log','entry_times','sqlite_sequence',
-    ...(v===7?['energy_log','activity_log','fasts','tracking_state']:[]),
+    ...(v===8?['wellness','observations','progress','receipts','annotations']:[]),
+    ...(v>=7?['energy_log','activity_log','fasts','tracking_state']:[]),
     ...(v>=6?['accounts','planned','cycles','overrides','combos']:[])]) {
     if(v===5&&table!=='owner'&&table!=='sqlite_sequence'&&after.prepare('SELECT 1 FROM '+table+' WHERE account IS NOT 1 LIMIT 1').get())
       throw Error('Ownership mismatch.');
@@ -46,7 +47,9 @@ try {
   }
   if(v<7) for(const table of ['energy_log','activity_log','fasts','tracking_state'])
     if(after.prepare('SELECT 1 FROM '+table+' LIMIT 1').get()) throw Error('Unexpected tracking data.');
-  console.log('v'+v+' to v7 rehearsal passed. Original owner, account scope, sequences, records and integrity verified.');
+  if(v<8) for(const table of ['wellness','observations','progress','receipts','annotations'])
+    if(after.prepare('SELECT 1 FROM '+table+' LIMIT 1').get()) throw Error('Unexpected additional records.');
+  console.log('v'+v+' to v8 rehearsal passed. Original owner, account scope, sequences, records and integrity verified.');
 } finally {
   after?.close();before?.close();
   rmSync(folder,{recursive:true,force:true});

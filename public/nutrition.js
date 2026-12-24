@@ -65,7 +65,7 @@ export function scaledIngredients(entry) {
 
 // Rank only portions that fit the remaining energy budget, against the full day's
 // targets. A single very high nutrient can't crowd out several moderate matches.
-export function ideas(foods,entries,targets,budget) {
+export function ideas(foods,entries,targets,budget,priorities=[]) {
   const totals=sum(entries),limit=Math.min(budget,targets.kcal-totals.kcal);
   if(!(limit>0)) return [];
   const needs=keys.slice(1).filter(k=>k!=='sodium' && (!entries.length||!partial(totals,entries.length,k))
@@ -86,12 +86,12 @@ export function ideas(foods,entries,targets,budget) {
         const add=value(food,k)*scale,goal=value(targets,k);
         if(!(add>0) || food.partial?.includes(k)) continue;
         const gain=Math.min(.5,add/goal,1-(value(totals,k)??0)/goal);
-        if(gain>.0001) gains.push({k,gain,add});
+        if(gain>.0001) gains.push({k,gain,add,priority:priorities.includes(k)});
       }
       if(!gains.length) continue;
       const uncertain=caps.some(([k])=>value(food,k)==null || food.partial?.includes(k) || (entries.length && partial(totals,entries.length,k)));
-      const rank=gains.reduce((s,g)=>s+g.gain,0)/(1+kcal/limit)*(uncertain ? .65 : 1);
-      if(!choice || rank>choice.rank) choice={food,amount,unit,kcal,rank,uncertain,gains:gains.sort((a,b)=>b.gain-a.gain)};
+      const rank=gains.reduce((s,g)=>s+g.gain*(g.priority?2:1),0)/(1+kcal/limit)*(uncertain ? .65 : 1);
+      if(!choice || rank>choice.rank) choice={food,amount,unit,kcal,rank,uncertain,gains:gains.sort((a,b)=>Number(b.priority)-Number(a.priority)||b.gain-a.gain)};
     }
     if(choice) best.push(choice);
   }

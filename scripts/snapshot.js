@@ -12,7 +12,7 @@ const dataDir = dirname(databasePath);
 function check(db) {
   const version = db.prepare('PRAGMA user_version').get().user_version;
   if (db.prepare('PRAGMA integrity_check').get().integrity_check !== 'ok'
-    || ![1,2,3,4,5,6,7].includes(version) || !owner(db))
+    || ![1,2,3,4,5,6,7,8].includes(version) || !owner(db))
     throw new Error('Not a complete supported DoDiet database.');
   if (version >= 2) {
     db.prepare('SELECT micros,measure,barcode,source,gtin FROM foods LIMIT 1').get();
@@ -53,6 +53,15 @@ function check(db) {
       ) WHERE (day IS NULL)<>(end IS NULL) OR offset NOT BETWEEN -840 AND 840
         OR (following IS NOT NULL AND (end IS NULL OR end>following)) LIMIT 1`).get())
       throw new Error('Invalid fasting intervals.');
+  }
+  if(version>=8) {
+    for(const table of ['wellness','observations','progress','receipts','annotations']) {
+      if(db.prepare('SELECT 1 FROM '+table+' t LEFT JOIN accounts a ON a.id=t.account WHERE a.id IS NULL OR a.invite IS NOT NULL LIMIT 1').get())
+        throw Error('Missing record owner.');
+    }
+    for(const row of db.prepare('SELECT digest,image FROM progress').iterate()) {
+      if(createHash('sha256').update(row.image).digest('hex')!==row.digest) throw Error('Photo verification failed.');
+    }
   }
   for (const table of ['foods','entries','targets']) db.prepare('SELECT * FROM ' + table + ' LIMIT 1').get();
 }

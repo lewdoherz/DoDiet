@@ -83,7 +83,9 @@ try {
   assert.equal(JSON.parse(manifest.data).display,'standalone');
   const install = await session.send('Page.getInstallabilityErrors');
   assert.deepEqual(install.installabilityErrors,[]);
-  assert.deepEqual(await phone.evaluate(() => caches.keys()),[]);
+  await phone.evaluate(()=>navigator.serviceWorker.ready.then(()=>true));
+  assert.deepEqual(await phone.evaluate(async()=> (await (await caches.open('dodiet-offline-09')).keys()).map(r=>new URL(r.url).pathname).sort()),
+    ['/dm-sans.woff2','/mark.svg','/offline.html','/offline.js','/style.css','/v9.css']);
   console.log('Passed Chrome installability and manifest checks.');
   await field(phone,'password').fill(password);
   await click(phone,'Sign in');
@@ -260,9 +262,9 @@ try {
   assert.deepEqual(errors,[]);
   await phone.context().setOffline(true);
   const offline = await phone.reload();
-  assert.equal(offline.status(),503);
-  await seen(phone,'DoDiet is offline');
-  if (errors.length === 1 && errors[0].includes('status of 503')) errors.pop();
+  assert.equal(offline.status(),200);
+  await seen(phone,'Unlock offline diary');
+  assert.equal(await phone.locator('[data-sync]').count(),0);
   await phone.context().setOffline(false);
   await phone.reload();
   await seen(phone,'Welcome back');

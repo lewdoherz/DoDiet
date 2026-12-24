@@ -11,8 +11,9 @@ import {openDatabase} from '../lib/db.js';
 import {authenticate} from '../lib/accounts.js';
 import {diary} from '../lib/diary.js';
 
-const newer=process.argv.includes('--from-v7');
-const release=newer?'b3bbb7d9337751f10ed852de660a7b7c677daa3f':'611c192d0f064c5aaeaddb59850ff71414d372c9';
+const v8=process.argv.includes('--from-v8');
+const newer=v8||process.argv.includes('--from-v7');
+const release=v8?'d872aa4c9a44896c85f27cac5c96f85462214cae':newer?'b3bbb7d9337751f10ed852de660a7b7c677daa3f':'611c192d0f064c5aaeaddb59850ff71414d372c9';
 const dir=mkdtempSync(join(tmpdir(),'dodiet-v6-')),old=join(dir,'old'),live=join(dir,'data');
 const handles=[];
 const use=db=>{handles.push(db);return db;};
@@ -77,9 +78,9 @@ try {
   const fresh=join(dir,'migrate');
   snap('restore',fresh,before);
   const v7=use(openDatabase(path(fresh)));
-  assert.equal(version(v7),7);
+  assert.equal(version(v7),8);
   assert.deepEqual(rows(v7,names),original);
-  assert.equal(tables(v7).length,names.length+(newer?0:4));
+  assert.equal(tables(v7).length,names.length+(newer?5:9));
   assert.equal((await authenticate(v7,'login',member)).row.id,2);
   assert.equal((await authenticate(v7,'login',owner)).row.id,1);
   const current=diary(v7,'GET',url('diary?day='+day));
@@ -105,7 +106,7 @@ try {
   const restore=join(dir,'restore'),rollback=join(dir,'rollback');
   snap('restore',restore,after);
   const recovered=use(openDatabase(path(restore)));
-  assert.equal(version(recovered),7);
+  assert.equal(version(recovered),8);
   assert.deepEqual(rows(recovered),result);
   assert.equal(recovered.prepare('PRAGMA integrity_check').get().integrity_check,'ok');
   recovered.close();
@@ -118,8 +119,8 @@ try {
   originalDb.close();
   const check=use(new DatabaseSync(before,{readOnly:true}));
   assert.equal(version(check),newer?7:6);
-  if(newer) console.log('Pinned v0.7 → v0.8 passed. All '+names.length+' tables including sequences, four account states, new records, restore and v0.7 rollback verified.');
-  else console.log('Pinned v0.6 → v0.7 passed. All '+names.length+' source tables including sequences, four account states, restore and v0.6 rollback verified.');
+  if(newer) console.log('Pinned '+(v8?'v0.8':'v0.7')+' → v0.9 passed. All '+names.length+' tables including sequences, four account states, new records, restore and prior rollback verified.');
+  else console.log('Pinned v0.6 → v0.9 passed. All '+names.length+' source tables including sequences, four account states, restore and v0.6 rollback verified.');
 } finally {
   for(const db of handles) if(db.isOpen) db.close();
   rmSync(dir,{recursive:true,force:true});
